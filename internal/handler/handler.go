@@ -1385,11 +1385,11 @@ func traceUsage(u llm.Usage) *storage.TokenUsage {
 func errModelResolution(preferredModel, provider string) error {
 	switch {
 	case preferredModel != "" && provider != "":
-		return fmt.Errorf("model %q not found on provider %q", preferredModel, provider)
+		return fmt.Errorf("model '%s' not found on provider '%s'", preferredModel, provider)
 	case preferredModel != "":
-		return fmt.Errorf("model %q not found", preferredModel)
+		return fmt.Errorf("model '%s' not found", preferredModel)
 	case provider != "":
-		return fmt.Errorf("provider %q not found or has no allowed models", provider)
+		return fmt.Errorf("provider '%s' not found or has no allowed models", provider)
 	default:
 		return fmt.Errorf("no allowed model available")
 	}
