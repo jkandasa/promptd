@@ -190,7 +190,7 @@ func (h *Handler) runExecute(
 	model, _, providerUsed, llmClient := h.resolveAllowedModel(principal, preferredModel, provider)
 	providerEntry := h.providers.ProviderEntry(providerUsed)
 	if model == "" || providerUsed == "" || llmClient == nil || providerEntry == nil {
-		return "", llm.Message{}, preferredModel, provider, llmCalls, toolCalls, trace, nil, nil, fmt.Errorf("no allowed model available")
+		return "", llm.Message{}, preferredModel, provider, llmCalls, toolCalls, trace, nil, nil, errModelResolution(preferredModel, provider)
 	}
 	if !principal.Policy.AllowModel(providerUsed, model) {
 		return "", llm.Message{}, model, providerUsed, llmCalls, toolCalls, trace, nil, nil, fmt.Errorf("model %q from provider %q is not allowed", model, providerUsed)

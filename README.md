@@ -465,6 +465,7 @@ A stateless single-shot LLM endpoint for programmatic use. See `docs/execute-api
 
 - System prompts are mandatory for chat and scheduler execution.
 - Backend, not the frontend, decides fallback model selection when model is omitted.
+- An explicitly requested model or provider that cannot be resolved returns an error instead of silently falling back to a different model.
 - Traces are permission-gated. Users without `traces_read` still work normally but do not receive trace payloads.
 - Scheduler re-validates RBAC at execution time, so later role/config changes can invalidate existing schedules.
 - Compaction summaries replace older conversational context for future LLM calls.

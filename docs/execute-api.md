@@ -155,7 +155,10 @@ When tools are used, the model is called more than once (`llm_calls > 1`). `toke
 | 400  | `invalid system prompt`                                      | `system_prompt_name` does not exist in the config.                                |
 | 403  | `chat not allowed`                                           | The service account's role does not have the `chat` permission.                   |
 | 403  | `system prompt not allowed`                                  | The role's `system_prompts` allow-list excludes the named prompt.                 |
-| 500  | `no allowed model available`                                 | No model matches the role's `models` allow-list for the requested provider/model. |
+| 500  | `no allowed model available`                                 | No `model`/`provider` was requested and no model matches the role's allow-list.   |
+| 500  | `model "X" not found`                                        | The explicitly requested `model` does not exist in any provider's model list.     |
+| 500  | `model "X" not found on provider "Y"`                        | The requested `model` is not offered by the requested `provider`.                 |
+| 500  | `provider "Y" not found or has no allowed models`            | The requested `provider` is unknown or exposes no models the role allows.         |
 | 500  | `model "X" is not allowed`                                   | The explicitly requested model is outside the role's allow-list.                  |
 
 ---

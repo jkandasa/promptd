@@ -72,6 +72,11 @@ type ModelSelector struct {
 	mu              sync.Mutex
 }
 
+// selectModel returns the model to use from the given candidates. When
+// preferredModel is set, it must match a candidate's ID exactly — an
+// unmatched preference is a caller error, never silently replaced by a
+// round-robin/random pick, so callers must surface it instead of quietly
+// running a different model than what was requested.
 func (m *ModelSelector) selectModel(models []ModelInfo, preferredModel string) (string, string) {
 	if len(models) == 0 {
 		return "", ""
@@ -82,6 +87,7 @@ func (m *ModelSelector) selectModel(models []ModelInfo, preferredModel string) (
 				return model.ID, model.Name
 			}
 		}
+		return "", ""
 	}
 	switch m.selectionMethod {
 	case "random":
@@ -239,24 +245,31 @@ func (r *ProviderRegistry) ResolveModel(preferred, provider string) (id, name, p
 // ResolveModelWithProvider is like ResolveModel but routes to a specific provider
 // when provider is non-empty. This allows the same model ID to be served by
 // different providers (e.g. when two providers both offer the same model).
+//
+// When either preferred or provider is set but can't be honored (unknown
+// provider name, or a model ID not offered by the resolved provider), this
+// returns an empty id rather than falling back to an unrelated default model
+// — callers must treat that as an error, not silently run a different model.
 func (r *ProviderRegistry) ResolveModelWithProvider(preferred, provider string) (id, name, providerUsed string, client *openai.Client) {
 	if provider != "" {
 		r.mu.RLock()
 		entry, ok := r.byName[provider]
 		r.mu.RUnlock()
-		if ok {
-			id, name = entry.ModelSelector.GetModel(preferred)
-			return id, name, entry.Name, entry.Client
+		if !ok {
+			return "", "", "", nil
 		}
+		id, name = entry.ModelSelector.GetModel(preferred)
+		return id, name, entry.Name, entry.Client
 	}
 	if preferred != "" {
 		r.mu.RLock()
 		entry, ok := r.modelMap[preferred]
 		r.mu.RUnlock()
-		if ok {
-			id, name = entry.ModelSelector.GetModel(preferred)
-			return id, name, entry.Name, entry.Client
+		if !ok {
+			return "", "", "", nil
 		}
+		id, name = entry.ModelSelector.GetModel(preferred)
+		return id, name, entry.Name, entry.Client
 	}
 	r.mu.RLock()
 	var entry *ProviderEntry
@@ -1365,11 +1378,28 @@ func traceUsage(u llm.Usage) *storage.TokenUsage {
 	return tu
 }
 
+// errModelResolution builds an error for a failed model resolution, naming
+// the specific model/provider the caller asked for when one was given,
+// rather than a generic message that reads the same whether nothing was
+// requested or a specific request just couldn't be honored.
+func errModelResolution(preferredModel, provider string) error {
+	switch {
+	case preferredModel != "" && provider != "":
+		return fmt.Errorf("model %q not found on provider %q", preferredModel, provider)
+	case preferredModel != "":
+		return fmt.Errorf("model %q not found", preferredModel)
+	case provider != "":
+		return fmt.Errorf("provider %q not found or has no allowed models", provider)
+	default:
+		return fmt.Errorf("no allowed model available")
+	}
+}
+
 func (h *Handler) runImageGeneration(ctx context.Context, principal *auth.Principal, session *chat.Session, prompt, preferredModel, provider string, reqParams LLMParams, inputFiles []storage.UploadedFile) (string, llm.Message, []storage.UploadedFile, string, string, []storage.LLMRound, *storage.UsedParams, error) {
 	model, _, providerUsed, llmClient := h.resolveAllowedModel(principal, preferredModel, provider)
 	providerEntry := h.providers.ProviderEntry(providerUsed)
 	if model == "" || providerUsed == "" || llmClient == nil || providerEntry == nil {
-		return "", llm.Message{}, nil, preferredModel, provider, nil, nil, fmt.Errorf("no allowed model available")
+		return "", llm.Message{}, nil, preferredModel, provider, nil, nil, errModelResolution(preferredModel, provider)
 	}
 	if !providerEntry.ImageGeneration.Enabled {
 		return "", llm.Message{}, nil, model, providerUsed, nil, nil, fmt.Errorf("image generation is not enabled for provider %q", providerUsed)
@@ -1751,7 +1781,7 @@ func (h *Handler) runLLM(ctx context.Context, principal *auth.Principal, session
 	model, _, providerUsed, llmClient := h.resolveAllowedModel(principal, preferredModel, provider)
 	providerEntry := h.providers.ProviderEntry(providerUsed)
 	if model == "" || providerUsed == "" || llmClient == nil || providerEntry == nil {
-		return "", llm.Message{}, preferredModel, provider, llmCalls, toolCalls, trace, nil, fmt.Errorf("no allowed model available")
+		return "", llm.Message{}, preferredModel, provider, llmCalls, toolCalls, trace, nil, errModelResolution(preferredModel, provider)
 	}
 	if !principal.Policy.AllowModel(providerUsed, model) {
 		return "", llm.Message{}, model, providerUsed, llmCalls, toolCalls, trace, nil, fmt.Errorf("model %q from provider %q is not allowed", model, providerUsed)
@@ -2030,19 +2060,36 @@ func (h *Handler) compactConversation(ctx context.Context, principal *auth.Princ
 	}
 	prompt := h.compactionPrompt(promptOverride)
 	providerPreference := strings.TrimSpace(h.compactConfig.Provider)
-	modelPreference := strings.TrimSpace(modelOverride)
+	explicitModel := strings.TrimSpace(modelOverride)
+	modelPreference := explicitModel
 	if modelPreference == "" {
 		modelPreference = strings.TrimSpace(h.compactConfig.Model)
 	}
 	modelID, _, providerUsed, client := h.resolveAllowedModel(principal, modelPreference, providerPreference)
-	if modelID != "" && providerUsed != "" && !principal.Policy.AllowModel(providerUsed, modelID) {
-		modelID, _, providerUsed, client = h.resolveAllowedModel(principal, "", providerPreference)
-	}
-	if modelID == "" || providerUsed == "" || client == nil {
-		modelID, _, providerUsed, client = h.resolveAllowedModel(principal, "", "")
-	}
-	if modelID == "" || providerUsed == "" || client == nil {
-		return nil, fmt.Errorf("no allowed model available for compaction")
+
+	if explicitModel != "" {
+		// The caller asked for a specific model for this compaction request —
+		// if it can't be resolved or isn't allowed, fail outright rather than
+		// silently compacting with a different model.
+		if modelID == "" || providerUsed == "" || client == nil {
+			return nil, errModelResolution(explicitModel, providerPreference)
+		}
+		if !principal.Policy.AllowModel(providerUsed, modelID) {
+			return nil, fmt.Errorf("model %q from provider %q is not allowed", modelID, providerUsed)
+		}
+	} else {
+		// No explicit model requested — this is the configured default for
+		// background/auto compaction, so fall back to any allowed model if
+		// that default isn't currently usable.
+		if modelID != "" && providerUsed != "" && !principal.Policy.AllowModel(providerUsed, modelID) {
+			modelID, _, providerUsed, client = h.resolveAllowedModel(principal, "", providerPreference)
+		}
+		if modelID == "" || providerUsed == "" || client == nil {
+			modelID, _, providerUsed, client = h.resolveAllowedModel(principal, "", "")
+		}
+		if modelID == "" || providerUsed == "" || client == nil {
+			return nil, fmt.Errorf("no allowed model available for compaction")
+		}
 	}
 	providerEntry := h.providers.ProviderEntry(providerUsed)
 	requestMessages := []llm.Message{{
@@ -3025,7 +3072,11 @@ func (h *Handler) CompactConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Model != "" {
 		modelID, _, providerUsed, _ := h.resolveAllowedModel(principal, req.Model, "")
-		if modelID == "" || providerUsed == "" || !principal.Policy.AllowModel(providerUsed, modelID) {
+		if modelID == "" || providerUsed == "" {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: errModelResolution(req.Model, "").Error()})
+			return
+		}
+		if !principal.Policy.AllowModel(providerUsed, modelID) {
 			writeJSON(w, http.StatusForbidden, errorResponse{Error: "compact model not allowed"})
 			return
 		}
