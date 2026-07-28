@@ -726,6 +726,7 @@ class AppIconButton extends StatelessWidget {
     this.color,
     this.iconSize,
     this.badgeCount,
+    this.dense = false,
   });
 
   final IconData icon;
@@ -739,11 +740,17 @@ class AppIconButton extends StatelessWidget {
   /// Shows a count badge over the icon; hidden when null or zero.
   final int? badgeCount;
 
+  /// Uses the 40dp dense target instead of 48dp. Only for tight toolbars that
+  /// must fit several controls beside a field — a *tonal* button paints its
+  /// whole target, so 48dp there reads as an oversized blob. Buttons must stay
+  /// well-spaced when this is set.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
-    final target = AppBreakpoints.isTouchLayout(context)
-        ? AppSizes.touchTarget
-        : AppSizes.denseTarget;
+    final target = dense || !AppBreakpoints.isTouchLayout(context)
+        ? AppSizes.denseTarget
+        : AppSizes.touchTarget;
     Widget child = loading
         ? const SizedBox.square(
             dimension: 18,

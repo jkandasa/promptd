@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:promptd_console/models/promptd_models.dart';
 import 'package:promptd_console/theme/app_theme.dart';
+import 'package:promptd_console/widgets/admin/admin_card.dart';
 import 'package:promptd_console/widgets/app_shell.dart';
 import 'package:promptd_console/widgets/common/app_ui.dart';
 
@@ -104,6 +105,98 @@ void main() {
       );
     });
   }
+
+  testWidgets('admin rows keep their actions on the title row at 360dp', (
+    tester,
+  ) async {
+    await _pumpAt(
+      tester,
+      const Size(360, 740),
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AdminCard(
+            title: 'Users',
+            icon: Icons.people_alt_outlined,
+            action: const SizedBox.shrink(),
+            children: [
+              AdminListRow(
+                title: 'alice',
+                subtitle: 'default · admin, editor',
+                actions: [
+                  AppIconButton(
+                    icon: Icons.key_outlined,
+                    tooltip: 'API Keys',
+                    onPressed: () {},
+                  ),
+                  AppIconButton(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Edit',
+                    onPressed: () {},
+                  ),
+                  AppIconButton(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Delete',
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final title = tester.getRect(find.text('alice'));
+    for (final tooltip in ['API Keys', 'Edit', 'Delete']) {
+      final button = tester.getRect(find.byTooltip(tooltip));
+      // Same row: vertical ranges overlap, and the button sits to the right.
+      expect(
+        button.top < title.bottom && button.bottom > title.top,
+        isTrue,
+        reason: '"$tooltip" wrapped onto its own line below the record',
+      );
+      expect(button.left, greaterThan(title.right));
+    }
+  });
+
+  testWidgets('dense icon buttons are smaller but still tappable', (
+    tester,
+  ) async {
+    await _pumpAt(
+      tester,
+      const Size(390, 740),
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Row(
+            children: [
+              AppIconButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Default',
+                variant: AppIconButtonVariant.tonal,
+                onPressed: () {},
+              ),
+              AppIconButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Dense',
+                variant: AppIconButtonVariant.tonal,
+                dense: true,
+                onPressed: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final normal = tester.getSize(find.byTooltip('Default'));
+    final dense = tester.getSize(find.byTooltip('Dense'));
+    expect(normal.shortestSide, AppSizes.touchTarget);
+    expect(dense.shortestSide, AppSizes.denseTarget);
+    expect(dense.shortestSide, lessThan(normal.shortestSide));
+  });
 
   testWidgets('panel header keeps its actions reachable on a phone', (
     tester,

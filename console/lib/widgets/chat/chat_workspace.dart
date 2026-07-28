@@ -24,17 +24,48 @@ class ChatWorkspace extends StatefulWidget {
 
 class _ChatWorkspaceState extends State<ChatWorkspace> {
   final _inputController = TextEditingController();
+  final _inputFocus = FocusNode();
   final _scrollController = ScrollController();
   List<UploadedFile> _uploadedFiles = const [];
   bool _uploading = false;
   int _lastMessageCount = 0;
   bool _lastSending = false;
 
+  /// On a phone the composer is collapsed once a conversation has messages, so
+  /// the transcript gets the whole card. A floating button brings it back.
+  bool _composerExpanded = false;
+  String? _lastConversationId;
+
   @override
   void dispose() {
     _inputController.dispose();
+    _inputFocus.removeListener(_onFocusChange);
+    _inputFocus.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _inputFocus.addListener(_onFocusChange);
+  }
+
+  /// Dismissing the keyboard (drag the transcript, or Android Back) puts the
+  /// composer away again, so reading does not need a second deliberate tap. A
+  /// half-written draft keeps it open.
+  void _onFocusChange() {
+    if (!mounted || _inputFocus.hasFocus || !_composerExpanded) return;
+    if (_inputController.text.trim().isNotEmpty) return;
+    setState(() => _composerExpanded = false);
+  }
+
+  void _expandComposer() {
+    setState(() => _composerExpanded = true);
+    // Focus after layout so the field exists before the keyboard is requested.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _inputFocus.requestFocus();
+    });
   }
 
   @override
@@ -56,6 +87,16 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
         (state.me?.permissions.compactConversationWrite ?? false) &&
         (state.selectedConversationId != null || state.messages.isNotEmpty);
 
+    // Pinned open whenever hiding it would strand the user: Stop lives on the
+    // send button, and collapsing would hide pending attachments.
+    final composerPinned =
+        state.sending || _uploading || _uploadedFiles.isNotEmpty;
+    final canCollapseComposer =
+        AppBreakpoints.isCompactWindow(context) &&
+        state.messages.isNotEmpty &&
+        !composerPinned;
+    final composerVisible = !canCollapseComposer || _composerExpanded;
+
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _scheduleScrollIfNeeded(state),
     );
@@ -72,238 +113,267 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
           _ChatToolbar(state: state, leading: widget.leading),
           const Divider(height: 1),
           Expanded(
-            child:
-                state.loadingData &&
-                    state.selectedConversationId != null &&
-                    state.messages.isEmpty
-                ? const _ConversationLoadingState()
-                : state.messages.isEmpty
-                ? _EmptyChat(state: state, onPrompt: _send)
-                : ListView.separated(
-                    controller: _scrollController,
-                    cacheExtent: 3000,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
-                    itemCount: state.messages.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      return RepaintBoundary(
-                        child: MessageBubble(
-                          key: ValueKey(state.messages[index].id),
-                          message: state.messages[index],
-                          onDelete: state.deleteMessage,
-                          onEdit: state.editMessage,
-                          loadFileBytes: state.api.downloadFile,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child:
+                      state.loadingData &&
+                          state.selectedConversationId != null &&
+                          state.messages.isEmpty
+                      ? const _ConversationLoadingState()
+                      : state.messages.isEmpty
+                      ? _EmptyChat(state: state, onPrompt: _send)
+                      : ListView.separated(
+                          controller: _scrollController,
+                          cacheExtent: 3000,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          // Extra bottom room when collapsed so the floating
+                          // button never sits on top of the last message.
+                          padding: EdgeInsets.fromLTRB(
+                            18,
+                            18,
+                            18,
+                            composerVisible ? 22 : 88,
+                          ),
+                          itemCount: state.messages.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            return RepaintBoundary(
+                              child: MessageBubble(
+                                key: ValueKey(state.messages[index].id),
+                                message: state.messages[index],
+                                onDelete: state.deleteMessage,
+                                onEdit: state.editMessage,
+                                loadFileBytes: state.api.downloadFile,
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
+                ),
+                // Shown only while the composer is away — with it open, a
+                // float here would cover the newest message.
+                if (!composerVisible)
+                  Positioned(
+                    right: AppSpacing.lg,
+                    bottom: AppSpacing.lg,
+                    child: FloatingActionButton(
+                      onPressed: _expandComposer,
+                      tooltip: 'Write a message',
+                      elevation: 2,
+                      child: const Icon(Icons.edit_outlined),
+                    ),
                   ),
+              ],
+            ),
           ),
           if (state.error != null)
             Container(
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: AppNotice(message: state.error!, tone: AppTone.danger),
             ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Shortcuts(
-                  shortcuts: const {
-                    SingleActivator(LogicalKeyboardKey.enter):
-                        _SendMessageIntent(),
-                    SingleActivator(LogicalKeyboardKey.numpadEnter):
-                        _SendMessageIntent(),
-                    SingleActivator(LogicalKeyboardKey.enter, shift: true):
-                        _InsertNewlineIntent(),
-                    SingleActivator(
-                      LogicalKeyboardKey.numpadEnter,
-                      shift: true,
-                    ): _InsertNewlineIntent(),
-                  },
-                  child: Actions(
-                    actions: {
-                      _SendMessageIntent: CallbackAction<_SendMessageIntent>(
-                        onInvoke: (_) {
-                          if (!state.sending && !_uploading) {
-                            _send(_inputController.text);
-                          }
-                          return null;
-                        },
-                      ),
-                      _InsertNewlineIntent:
-                          CallbackAction<_InsertNewlineIntent>(
-                            onInvoke: (_) {
-                              _insertNewline();
-                              return null;
-                            },
-                          ),
+          if (composerVisible) const Divider(height: 1),
+          if (composerVisible)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Shortcuts(
+                    shortcuts: const {
+                      SingleActivator(LogicalKeyboardKey.enter):
+                          _SendMessageIntent(),
+                      SingleActivator(LogicalKeyboardKey.numpadEnter):
+                          _SendMessageIntent(),
+                      SingleActivator(LogicalKeyboardKey.enter, shift: true):
+                          _InsertNewlineIntent(),
+                      SingleActivator(
+                        LogicalKeyboardKey.numpadEnter,
+                        shift: true,
+                      ): _InsertNewlineIntent(),
                     },
-                    child: Stack(
-                      children: [
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: inputMinHeight,
-                          ),
-                          child: TextField(
-                            controller: _inputController,
-                            style: theme.textTheme.bodyLarge,
-                            minLines: inputLines,
-                            maxLines: inputLines,
-                            enabled: !_uploading,
-                            autocorrect: true,
-                            enableSuggestions: true,
-                            spellCheckConfiguration:
-                                const SpellCheckConfiguration.disabled(),
-                            keyboardType: TextInputType.multiline,
-                            // A multiline soft keyboard shows a newline key, so
-                            // asking for a "send" action would be a lie; the
-                            // send button next to the field is the affordance.
-                            textInputAction: touch
-                                ? TextInputAction.newline
-                                : TextInputAction.send,
-                            onSubmitted: state.sending || _uploading
-                                ? null
-                                : _send,
-                            decoration: InputDecoration(
-                              hintText: 'Message Promptd',
-                              contentPadding: EdgeInsets.fromLTRB(
-                                14,
-                                12,
-                                canCompact
-                                    ? composerButton * 2 + 26
-                                    : composerButton + 18,
-                                composerFooter,
-                              ),
-                            ),
-                          ),
+                    child: Actions(
+                      actions: {
+                        _SendMessageIntent: CallbackAction<_SendMessageIntent>(
+                          onInvoke: (_) {
+                            if (!state.sending && !_uploading) {
+                              _send(_inputController.text);
+                            }
+                            return null;
+                          },
                         ),
-                        if (canUpload)
-                          Positioned(
-                            left: AppSpacing.sm,
-                            bottom: AppSpacing.sm,
-                            child: SizedBox.square(
-                              dimension: composerButton,
-                              child: IconButton(
-                                tooltip: _uploading
-                                    ? 'Uploading...'
-                                    : 'Attach file',
-                                onPressed: state.sending || _uploading
-                                    ? null
-                                    : _pickFiles,
-                                iconSize: 20,
-                                padding: EdgeInsets.zero,
-                                icon: _uploading
-                                    ? const SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.attach_file_rounded),
+                        _InsertNewlineIntent:
+                            CallbackAction<_InsertNewlineIntent>(
+                              onInvoke: (_) {
+                                _insertNewline();
+                                return null;
+                              },
+                            ),
+                      },
+                      child: Stack(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: inputMinHeight,
+                            ),
+                            child: TextField(
+                              controller: _inputController,
+                              focusNode: _inputFocus,
+                              style: theme.textTheme.bodyLarge,
+                              minLines: inputLines,
+                              maxLines: inputLines,
+                              enabled: !_uploading,
+                              autocorrect: true,
+                              enableSuggestions: true,
+                              spellCheckConfiguration:
+                                  const SpellCheckConfiguration.disabled(),
+                              keyboardType: TextInputType.multiline,
+                              // A multiline soft keyboard shows a newline key, so
+                              // asking for a "send" action would be a lie; the
+                              // send button next to the field is the affordance.
+                              textInputAction: touch
+                                  ? TextInputAction.newline
+                                  : TextInputAction.send,
+                              onSubmitted: state.sending || _uploading
+                                  ? null
+                                  : _send,
+                              decoration: InputDecoration(
+                                hintText: 'Message Promptd',
+                                contentPadding: EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  canCompact
+                                      ? composerButton * 2 + 26
+                                      : composerButton + 18,
+                                  composerFooter,
+                                ),
                               ),
                             ),
                           ),
-                        Positioned(
-                          right: AppSpacing.sm,
-                          bottom: AppSpacing.sm,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (canCompact) ...[
+                          if (canUpload)
+                            Positioned(
+                              left: AppSpacing.sm,
+                              bottom: AppSpacing.sm,
+                              child: SizedBox.square(
+                                dimension: composerButton,
+                                child: IconButton(
+                                  tooltip: _uploading
+                                      ? 'Uploading...'
+                                      : 'Attach file',
+                                  onPressed: state.sending || _uploading
+                                      ? null
+                                      : _pickFiles,
+                                  iconSize: 20,
+                                  padding: EdgeInsets.zero,
+                                  icon: _uploading
+                                      ? const SizedBox.square(
+                                          dimension: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.attach_file_rounded),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            right: AppSpacing.sm,
+                            bottom: AppSpacing.sm,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (canCompact) ...[
+                                  SizedBox.square(
+                                    dimension: composerButton,
+                                    child: IconButton.filledTonal(
+                                      tooltip: 'Compact conversation',
+                                      onPressed: state.compacting
+                                          ? null
+                                          : () => _openCompactDialog(context),
+                                      iconSize: 20,
+                                      padding: EdgeInsets.zero,
+                                      icon: state.compacting
+                                          ? const SizedBox.square(
+                                              dimension: 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(Icons.compress_rounded),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                ],
                                 SizedBox.square(
                                   dimension: composerButton,
-                                  child: IconButton.filledTonal(
-                                    tooltip: 'Compact conversation',
-                                    onPressed: state.compacting
-                                        ? null
-                                        : () => _openCompactDialog(context),
-                                    iconSize: 20,
-                                    padding: EdgeInsets.zero,
-                                    icon: state.compacting
-                                        ? const SizedBox.square(
-                                            dimension: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Icon(Icons.compress_rounded),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                              ],
-                              SizedBox.square(
-                                dimension: composerButton,
-                                child: Tooltip(
-                                  message: state.sending
-                                      ? 'Stop processing'
-                                      : 'Send',
-                                  child: FilledButton(
-                                    onPressed: _uploading
-                                        ? null
-                                        : state.sending
-                                        ? state.stopProcessing
-                                        : () => _send(_inputController.text),
-                                    style: FilledButton.styleFrom(
-                                      padding: EdgeInsets.zero,
-                                      backgroundColor: state.sending
-                                          ? theme.colorScheme.error
-                                          : null,
-                                      foregroundColor: state.sending
-                                          ? theme.colorScheme.onError
-                                          : null,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: AppRadius.mdAll,
+                                  child: Tooltip(
+                                    message: state.sending
+                                        ? 'Stop processing'
+                                        : 'Send',
+                                    child: FilledButton(
+                                      onPressed: _uploading
+                                          ? null
+                                          : state.sending
+                                          ? state.stopProcessing
+                                          : () => _send(_inputController.text),
+                                      style: FilledButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        backgroundColor: state.sending
+                                            ? theme.colorScheme.error
+                                            : null,
+                                        foregroundColor: state.sending
+                                            ? theme.colorScheme.onError
+                                            : null,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: AppRadius.mdAll,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        state.sending
+                                            ? Icons.stop_rounded
+                                            : Icons.send_rounded,
+                                        size: 20,
                                       ),
                                     ),
-                                    child: Icon(
-                                      state.sending
-                                          ? Icons.stop_rounded
-                                          : Icons.send_rounded,
-                                      size: 20,
-                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (_uploadedFiles.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final file in _uploadedFiles)
-                        InputChip(
-                          avatar: Icon(
-                            file.isImage
-                                ? Icons.image_outlined
-                                : Icons.description_outlined,
-                            size: 18,
+                  if (_uploadedFiles.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final file in _uploadedFiles)
+                          InputChip(
+                            avatar: Icon(
+                              file.isImage
+                                  ? Icons.image_outlined
+                                  : Icons.description_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              '${file.filename} (${_fmtFileSize(file.size)})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onDeleted: state.sending || _uploading
+                                ? null
+                                : () => _removeUploadedFile(file),
+                            visualDensity: VisualDensity.compact,
                           ),
-                          label: Text(
-                            '${file.filename} (${_fmtFileSize(file.size)})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onDeleted: state.sending || _uploading
-                              ? null
-                              : () => _removeUploadedFile(file),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -365,6 +435,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   void _scheduleScrollIfNeeded(PromptdAppState state) {
+    // Opening a different conversation starts collapsed again, so switching
+    // history always lands on the transcript rather than the keyboard.
+    if (state.selectedConversationId != _lastConversationId) {
+      _lastConversationId = state.selectedConversationId;
+      if (_composerExpanded && mounted) {
+        setState(() => _composerExpanded = false);
+      }
+    }
     final messageCount = state.messages.length;
     final changed =
         messageCount != _lastMessageCount || state.sending != _lastSending;
@@ -652,7 +730,6 @@ class _ExpandedChatToolbar extends StatelessWidget {
           AppIconButton(
             icon: Icons.manage_search_rounded,
             tooltip: 'Discover models',
-            variant: AppIconButtonVariant.tonal,
             onPressed: () => state.refreshModels(discover: true),
           ),
         ],
@@ -705,6 +782,7 @@ class _CompactChatToolbar extends StatelessWidget {
             icon: Icons.add_rounded,
             tooltip: 'New chat',
             variant: AppIconButtonVariant.tonal,
+            dense: true,
             onPressed: state.startNewConversation,
           ),
           const SizedBox(width: AppSpacing.xs),
@@ -772,7 +850,7 @@ class _CompactChatToolbar extends StatelessWidget {
           AppIconButton(
             icon: Icons.manage_search_rounded,
             tooltip: 'Discover models',
-            variant: AppIconButtonVariant.tonal,
+            dense: true,
             onPressed: () => state.refreshModels(discover: true),
           ),
         ],

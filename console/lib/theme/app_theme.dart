@@ -310,6 +310,14 @@ class AppTheme {
           color: scheme.onInverseSurface,
         ),
       ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        // M3 defaults to primaryContainer, which is the selection fill here —
+        // a floating action should not read as "selected".
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        splashColor: scheme.onPrimary.withValues(alpha: 0.12),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+      ),
       // Badges here carry counts (API keys per user), so the M3 default of
       // `error` red made an ordinary number look like a problem.
       badgeTheme: BadgeThemeData(

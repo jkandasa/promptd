@@ -148,69 +148,51 @@ class AdminListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final stack =
-            AppBreakpoints.classify(constraints.maxWidth) ==
-            AppWidthClass.compact;
-        final copy = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.mutedForeground,
             ),
-            if (subtitle.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.mutedForeground,
-                ),
-              ),
-            ],
-            if (badges.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: badges,
-              ),
-            ],
-          ],
-        );
-        final actionRow = Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: actions,
-        );
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-          child: stack
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    copy,
-                    Align(alignment: Alignment.centerRight, child: actionRow),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: copy),
-                    const SizedBox(width: AppSpacing.sm),
-                    actionRow,
-                  ],
-                ),
-        );
-      },
+          ),
+        ],
+        if (badges.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: badges,
+          ),
+        ],
+      ],
+    );
+    // One row at every width. Dropping the actions onto their own line on a
+    // phone detached them from the record they act on and doubled the row
+    // height; the title/subtitle ellipsize instead.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: Row(
+        children: [
+          Expanded(child: copy),
+          const SizedBox(width: AppSpacing.xs),
+          Row(mainAxisSize: MainAxisSize.min, children: actions),
+        ],
+      ),
     );
   }
 }

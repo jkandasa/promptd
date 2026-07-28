@@ -55,10 +55,13 @@ class _ChatConsolePageState extends State<ChatConsolePage> {
         return ChatWorkspace(
           state: widget.state,
           leading: Builder(
+            // Plain, not tonal: a filled 48dp circle paints its whole tap
+            // area, so next to "New chat" the toolbar read as two big blobs.
+            // The tap target stays 48dp; only the background goes away.
             builder: (context) => AppIconButton(
               icon: Icons.history_rounded,
               tooltip: 'Conversation history',
-              variant: AppIconButtonVariant.tonal,
+              dense: true,
               onPressed: () => _showHistory(context),
             ),
           ),
