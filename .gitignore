@@ -1,11 +1,13 @@
 .env
-promptd
-test.sh
-tmp/
-config.yaml
-internal/ui/dist/
-promptd_data/
-data/
+# Anchored to the repo root — an unanchored `promptd` also matched the
+# console/android/.../com/github/jkandasa/promptd/ package directory.
+/promptd
+/test.sh
+/tmp/
+/config.yaml
+/internal/ui/dist/
+/promptd_data/
+/data/
 web/node_modules/
 web/.yarn/install-state.gz
 console/build/web/
