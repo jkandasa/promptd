@@ -47,7 +47,7 @@ class AdminCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon),
+                Icon(icon, color: Theme.of(context).colorScheme.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(

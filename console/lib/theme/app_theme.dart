@@ -16,7 +16,12 @@ import 'app_dimens.dart';
 ///   * `colorScheme.tertiary` unreadable in both modes.
 class AppTheme {
   static const Color primary = Color(0xFF5B21B6);
-  static const Color primaryDark = Color(0xFF7C3AED);
+
+  /// Dark-mode brand colour. Material 3 dark schemes use a *light* primary
+  /// because the role is also used as a foreground (focused field labels,
+  /// focus rings, accent icons). The old `#7C3AED` only reached 3.3:1 against
+  /// the dark surface, which is why those read as muddy purple.
+  static const Color primaryDark = Color(0xFFA78BFA);
   static const Color ink = Color(0xFF0F172A);
   static const Color mist = Color(0xFFF8FAFC);
   static const Color outline = Color(0xFFDDE3EC);
@@ -42,10 +47,10 @@ class AppTheme {
       onSecondaryContainer: Color(0xFF334155),
       // Secondary accent — used as a *foreground* for metrics, so it has to be
       // a saturated colour, not the pale fill it used to be.
-      tertiary: Color(0xFF7C3AED),
+      tertiary: Color(0xFF0E7490),
       onTertiary: Colors.white,
-      tertiaryContainer: Color(0xFFF5F3FF),
-      onTertiaryContainer: Color(0xFF4C1D95),
+      tertiaryContainer: Color(0xFFCFFAFE),
+      onTertiaryContainer: Color(0xFF083344),
       error: Color(0xFFB42318),
       onError: Colors.white,
       errorContainer: Color(0xFFFEE4E2),
@@ -78,17 +83,19 @@ class AppTheme {
     const scheme = ColorScheme(
       brightness: Brightness.dark,
       primary: primaryDark,
-      onPrimary: Colors.white,
+      onPrimary: Color(0xFF2A0F60),
       primaryContainer: Color(0xFF2E1065),
       onPrimaryContainer: Color(0xFFDDD6FE),
       secondary: Color(0xFFCBD5E1),
       onSecondary: ink,
       secondaryContainer: Color(0xFF1E293B),
       onSecondaryContainer: Color(0xFFE2E8F0),
-      tertiary: Color(0xFFA78BFA),
-      onTertiary: ink,
-      tertiaryContainer: Color(0xFF241B4F),
-      onTertiaryContainer: Color(0xFFDDD6FE),
+      // A distinct hue, not another violet: trace metrics colour "LLM" with
+      // primary and "Tools" with tertiary, so the two have to be told apart.
+      tertiary: Color(0xFF67E8F9),
+      onTertiary: Color(0xFF08333C),
+      tertiaryContainer: Color(0xFF104A57),
+      onTertiaryContainer: Color(0xFFA5F3FC),
       error: Color(0xFFF97066),
       onError: ink,
       errorContainer: Color(0xFF55160C),
@@ -188,10 +195,13 @@ class AppTheme {
             color: selected ? selectedForeground : scheme.onSurfaceVariant,
           );
         }),
+        // The indicator pill and the tinted icon carry the brand cue; the label
+        // stays onSurface. Violet label text was only ~3:1 on the dark surface
+        // and read as muddy rather than emphasised.
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelMedium!.copyWith(
-            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+            color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           );
         }),
@@ -206,7 +216,7 @@ class AppTheme {
           color: scheme.onSurfaceVariant,
         ),
         selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
-          color: scheme.primary,
+          color: scheme.onSurface,
           fontWeight: FontWeight.w700,
         ),
         unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
@@ -299,6 +309,13 @@ class AppTheme {
         contentTextStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.onInverseSurface,
         ),
+      ),
+      // Badges here carry counts (API keys per user), so the M3 default of
+      // `error` red made an ordinary number look like a problem.
+      badgeTheme: BadgeThemeData(
+        backgroundColor: scheme.primary,
+        textColor: scheme.onPrimary,
+        textStyle: textTheme.labelSmall?.copyWith(color: scheme.onPrimary),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(
@@ -400,10 +417,21 @@ class AppTheme {
         labelStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.onSurfaceVariant,
         ),
-        floatingLabelStyle: textTheme.bodyMedium?.copyWith(
-          color: scheme.primary,
-          fontWeight: FontWeight.w600,
-        ),
+        // Resolved per state. A flat `primary` here tinted the label of *every*
+        // filled field, not just the focused one, so forms were a wall of
+        // purple captions.
+        floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final base = textTheme.bodyMedium!.copyWith(
+            fontWeight: FontWeight.w600,
+          );
+          if (states.contains(WidgetState.error)) {
+            return base.copyWith(color: scheme.error);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return base.copyWith(color: scheme.primary);
+          }
+          return base.copyWith(color: scheme.onSurfaceVariant);
+        }),
         hintStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
         ),

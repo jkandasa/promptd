@@ -125,27 +125,19 @@ class AppSectionHeader extends StatelessWidget {
     );
 
     if (actions == null) return copy;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < AppBreakpoints.compact) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              copy,
-              const SizedBox(height: AppSpacing.sm),
-              Align(alignment: Alignment.centerLeft, child: actions!),
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: copy),
-            const SizedBox(width: AppSpacing.md),
-            actions!,
-          ],
-        );
-      },
+    // Stays a single row at every width: dropping a lone icon button onto its
+    // own line left it orphaned under the subtitle and cost 48dp of height on
+    // a phone. Callers with a wide action cluster should build their own
+    // header rather than relying on this stacking.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: copy),
+        const SizedBox(width: AppSpacing.md),
+        // Not Flexible: a second flex child would split the leftover space and
+        // leave the action floating mid-row instead of pinned right.
+        actions!,
+      ],
     );
   }
 }

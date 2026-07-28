@@ -108,6 +108,63 @@ void main() {
       );
     });
 
+    test('$name primary works as a foreground and as a fill', () {
+      // `primary` is used for focused field labels, focus rings and accent
+      // icons, so it has to read against the surface — dark's old #7C3AED
+      // managed only 3.3:1, which is why those looked like muddy purple.
+      expect(
+        _contrast(scheme.primary, scheme.surface),
+        greaterThanOrEqualTo(4.5),
+        reason: 'primary as a foreground on surface',
+      );
+      // ...and it is also a button fill, so onPrimary has to work on it.
+      expect(
+        _contrast(scheme.onPrimary, scheme.primary),
+        greaterThanOrEqualTo(4.5),
+        reason: 'onPrimary on primary',
+      );
+    });
+
+    test('$name tertiary is distinguishable from primary', () {
+      // Trace metrics colour "LLM" with primary and "Tools" with tertiary.
+      expect(
+        _contrast(scheme.tertiary, scheme.primary),
+        greaterThanOrEqualTo(1.5),
+        reason: 'tertiary vs primary — the two metrics must be tellable apart',
+      );
+    });
+
+    test('$name field labels are only brand-tinted while focused', () {
+      final style = theme.inputDecorationTheme.floatingLabelStyle!;
+      TextStyle resolve(Set<WidgetState> states) =>
+          WidgetStateProperty.resolveAs<TextStyle>(style, states);
+
+      expect(resolve({}).color, scheme.onSurfaceVariant);
+      expect(resolve({WidgetState.focused}).color, scheme.primary);
+      expect(resolve({WidgetState.error}).color, scheme.error);
+    });
+
+    test('$name nav selection does not rely on coloured label text', () {
+      final labels = theme.navigationBarTheme.labelTextStyle!;
+      expect(
+        labels.resolve({WidgetState.selected})!.color,
+        scheme.onSurface,
+        reason: 'selected label should be onSurface; the pill carries the cue',
+      );
+      expect(labels.resolve({})!.color, scheme.onSurfaceVariant);
+    });
+
+    test('$name count badges are not error-coloured', () {
+      expect(theme.badgeTheme.backgroundColor, isNot(scheme.error));
+      expect(
+        _contrast(
+          theme.badgeTheme.textColor!,
+          theme.badgeTheme.backgroundColor!,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
     test('$name body text meets AA on every container surface', () {
       for (final bg in [
         scheme.surface,
