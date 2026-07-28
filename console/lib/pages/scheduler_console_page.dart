@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/promptd_models.dart';
 import '../state/promptd_app_state.dart';
+import '../widgets/common/app_ui.dart';
 import '../widgets/scheduler/schedule_detail_panel.dart';
 import '../widgets/scheduler/schedule_form_panel.dart';
 import '../widgets/scheduler/schedule_list_panel.dart';
@@ -27,142 +28,130 @@ class _SchedulerConsolePageState extends State<SchedulerConsolePage> {
     final showForm = _creating || _editing != null;
     final canWrite = state.me?.permissions.schedulesWrite ?? false;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 1080;
-              final selected = _selectedSchedule(
-                state.schedules,
-                autoSelect: wide,
-              );
-              final showNarrowDetail =
-                  !wide &&
-                  (showForm || (_narrowDetailOpen && selected != null));
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= AppBreakpoints.splitView;
+        final selected = _selectedSchedule(state.schedules, autoSelect: wide);
+        final showNarrowDetail =
+            !wide && (showForm || (_narrowDetailOpen && selected != null));
 
-              Widget listPanel = ScheduleListPanel(
-                state: state,
-                selectedId: selected?.id,
-                onSelected: (schedule) => setState(() {
-                  _selectedId = schedule.id;
-                  _creating = false;
-                  _editing = null;
-                  if (!wide) _narrowDetailOpen = true;
-                }),
-                onOpen: (schedule) => setState(() {
-                  _selectedId = schedule.id;
-                  _creating = false;
-                  _editing = null;
-                  if (!wide) _narrowDetailOpen = true;
-                }),
-                onCreate: () => setState(() {
-                  _creating = true;
-                  _editing = null;
-                  _narrowDetailOpen = true;
-                }),
-                onRefresh: state.refreshSchedules,
-              );
+        Widget listPanel = ScheduleListPanel(
+          state: state,
+          selectedId: selected?.id,
+          onSelected: (schedule) => setState(() {
+            _selectedId = schedule.id;
+            _creating = false;
+            _editing = null;
+            if (!wide) _narrowDetailOpen = true;
+          }),
+          onOpen: (schedule) => setState(() {
+            _selectedId = schedule.id;
+            _creating = false;
+            _editing = null;
+            if (!wide) _narrowDetailOpen = true;
+          }),
+          onCreate: () => setState(() {
+            _creating = true;
+            _editing = null;
+            _narrowDetailOpen = true;
+          }),
+          onRefresh: state.refreshSchedules,
+        );
 
-              Widget detailPanel;
-              if (showForm) {
-                detailPanel = ScheduleFormPanel(
-                  state: state,
-                  initial: _editing,
-                  onBack: !wide
-                      ? () => setState(() {
-                          _creating = false;
-                          _editing = null;
-                          _narrowDetailOpen = false;
-                        })
-                      : null,
-                  onSaved: (schedule) {
-                    setState(() {
-                      _selectedId = schedule.id;
-                      _creating = false;
-                      _editing = null;
-                      _narrowDetailOpen = !wide;
-                    });
-                  },
-                  onCancel: () => setState(() {
+        Widget detailPanel;
+        if (showForm) {
+          detailPanel = ScheduleFormPanel(
+            state: state,
+            initial: _editing,
+            onBack: !wide
+                ? () => setState(() {
                     _creating = false;
                     _editing = null;
-                    if (!wide && selected == null) _narrowDetailOpen = false;
-                  }),
-                );
-              } else if (selected != null) {
-                detailPanel = ScheduleDetailPanel(
-                  state: state,
-                  schedule: selected,
-                  canWrite: canWrite,
-                  onBack: !wide
-                      ? () => setState(() => _narrowDetailOpen = false)
-                      : null,
-                  onTrigger: () => state.triggerSchedule(selected.id),
-                  onEdit: () => setState(() {
-                    _editing = selected;
-                    _creating = false;
-                    _narrowDetailOpen = true;
-                  }),
-                  onRefresh: () async {
-                    await state.refreshSchedules();
-                    if (!mounted) return;
-                    setState(() {});
-                  },
-                  onDelete: () async {
-                    await state.deleteSchedule(selected.id);
-                    if (!mounted) return;
-                    setState(() {
-                      _selectedId = null;
-                      _editing = null;
-                      _creating = false;
-                      _narrowDetailOpen = false;
-                    });
-                  },
-                );
-              } else {
-                detailPanel = Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.event_repeat_rounded,
-                        size: 64,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.2),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Select a schedule to view details',
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.5),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              if (!wide) {
-                return showNarrowDetail ? detailPanel : listPanel;
-              }
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 5, child: listPanel),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 7, child: detailPanel),
-                ],
-              );
+                    _narrowDetailOpen = false;
+                  })
+                : null,
+            onSaved: (schedule) {
+              setState(() {
+                _selectedId = schedule.id;
+                _creating = false;
+                _editing = null;
+                _narrowDetailOpen = !wide;
+              });
             },
-          ),
-        ),
-      ],
+            onCancel: () => setState(() {
+              _creating = false;
+              _editing = null;
+              if (!wide && selected == null) _narrowDetailOpen = false;
+            }),
+          );
+        } else if (selected != null) {
+          detailPanel = ScheduleDetailPanel(
+            state: state,
+            schedule: selected,
+            canWrite: canWrite,
+            onBack: !wide
+                ? () => setState(() => _narrowDetailOpen = false)
+                : null,
+            onTrigger: () => state.triggerSchedule(selected.id),
+            onEdit: () => setState(() {
+              _editing = selected;
+              _creating = false;
+              _narrowDetailOpen = true;
+            }),
+            onRefresh: () async {
+              await state.refreshSchedules();
+              if (!mounted) return;
+              setState(() {});
+            },
+            onDelete: () async {
+              await state.deleteSchedule(selected.id);
+              if (!mounted) return;
+              setState(() {
+                _selectedId = null;
+                _editing = null;
+                _creating = false;
+                _narrowDetailOpen = false;
+              });
+            },
+          );
+        } else {
+          detailPanel = const Card(
+            child: AppEmptyState(
+              title: 'Select a schedule',
+              message:
+                  'Pick a schedule from the list to view its '
+                  'configuration and run history.',
+              icon: Icons.event_repeat_rounded,
+            ),
+          );
+        }
+
+        if (!wide) {
+          // Android's system Back should close the detail/form and return
+          // to the list rather than leaving the console.
+          return PopScope(
+            canPop: !showNarrowDetail,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              setState(() {
+                _creating = false;
+                _editing = null;
+                _narrowDetailOpen = false;
+              });
+            },
+            child: showNarrowDetail ? detailPanel : listPanel,
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 5, child: listPanel),
+            const SizedBox(width: AppSpacing.lg),
+            Expanded(flex: 7, child: detailPanel),
+          ],
+        );
+      },
     );
   }
 

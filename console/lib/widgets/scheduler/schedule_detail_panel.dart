@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../../models/promptd_models.dart';
 import '../../state/promptd_app_state.dart';
 import '../chat/trace_details_dialog.dart';
+import '../common/app_markdown.dart';
 import '../common/app_ui.dart';
 
 class ScheduleDetailPanel extends StatefulWidget {
@@ -60,60 +60,60 @@ class _ScheduleDetailPanelState extends State<ScheduleDetailPanel> {
   @override
   Widget build(BuildContext context) {
     final current = widget.schedule;
-    return Card(
-      child: current == null
-          ? const Center(child: Text('Select a schedule to inspect'))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ScheduleHeader(
-                  schedule: current,
-                  canWrite: widget.canWrite,
-                  onBack: widget.onBack,
-                  onTrigger: _triggerNow,
-                  onEdit: widget.onEdit,
-                  onDelete: () => _confirmDelete(context),
-                  onRefresh: () async {
-                    await widget.onRefresh();
-                    if (!mounted) return;
-                    setState(() {
-                      _executionsFuture = _loadExecutions();
-                    });
-                  },
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _ScheduleSummary(schedule: current),
-                      const SizedBox(height: 14),
-                      _PromptWell(prompt: current.prompt),
-                      const SizedBox(height: 18),
-                      _ExecutionHistory(
-                        future: _executionsFuture,
-                        onRefresh: () => setState(() {
-                          _executionsFuture = _loadExecutions();
-                        }),
-                        onDelete: (execution) async {
-                          final confirmed = await showConfirmDialog(
-                            context,
-                            title: 'Delete execution?',
-                            message: 'Delete execution from ${_date(execution.triggeredAt)}?',
-                          );
-                          if (!confirmed || !mounted) return;
-                          await widget.state.deleteScheduleExecution(
-                            scheduleId: current.id,
-                            executionId: execution.id,
-                          );
-                          await _refreshAfterMutation();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    if (current == null) {
+      return const Card(
+        child: AppEmptyState(
+          title: 'Select a schedule',
+          message: 'Pick a schedule from the list to inspect it.',
+          icon: Icons.event_repeat_rounded,
+        ),
+      );
+    }
+
+    return AppPanel(
+      header: _ScheduleHeader(
+        schedule: current,
+        canWrite: widget.canWrite,
+        onBack: widget.onBack,
+        onTrigger: _triggerNow,
+        onEdit: widget.onEdit,
+        onDelete: () => _confirmDelete(context),
+        onRefresh: _refreshAfterMutation,
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refreshAfterMutation,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            _ScheduleSummary(schedule: current),
+            const SizedBox(height: 14),
+            _PromptWell(prompt: current.prompt),
+            const SizedBox(height: 18),
+            _ExecutionHistory(
+              future: _executionsFuture,
+              onRefresh: () => setState(() {
+                _executionsFuture = _loadExecutions();
+              }),
+              onDelete: (execution) async {
+                final confirmed = await showConfirmDialog(
+                  context,
+                  title: 'Delete execution?',
+                  message:
+                      'Delete execution from '
+                      '${appFormatDateTime(execution.triggeredAt)}?',
+                );
+                if (!confirmed || !mounted) return;
+                await widget.state.deleteScheduleExecution(
+                  scheduleId: current.id,
+                  executionId: execution.id,
+                );
+                await _refreshAfterMutation();
+              },
             ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -125,9 +125,6 @@ class _ScheduleDetailPanelState extends State<ScheduleDetailPanel> {
     );
     if (confirmed) await widget.onDelete?.call();
   }
-
-  String _date(DateTime? date) =>
-      date == null ? '-' : date.toLocal().toString();
 
   Future<void> _triggerNow() async {
     await widget.onTrigger?.call();
@@ -170,111 +167,128 @@ class _ScheduleHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusColor = schedule.enabled
-        ? theme.colorScheme.primary
-        : Colors.orange;
-    final title = Row(
-      children: [
-        if (onBack != null) ...[
-          IconButton(
-            tooltip: 'Back to schedules',
-            onPressed: onBack,
-            mouseCursor: SystemMouseCursors.click,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 4),
-        ],
-        Icon(
-          schedule.enabled
-              ? Icons.event_available_outlined
-              : Icons.event_busy_outlined,
-          color: statusColor,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                schedule.name,
-                style: theme.textTheme.titleLarge,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                schedule.enabled ? 'Enabled' : 'Disabled',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: statusColor,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    final actions = Wrap(
-      spacing: 2,
-      runSpacing: 2,
-      alignment: WrapAlignment.end,
-      children: [
-        IconButton(
-          tooltip: 'Refresh',
-          onPressed: onRefresh,
-          mouseCursor: SystemMouseCursors.click,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-        IconButton.filledTonal(
-          tooltip: 'Run now',
-          onPressed: canWrite && onTrigger != null
-              ? () => unawaited(onTrigger!())
-              : null,
-          mouseCursor: SystemMouseCursors.click,
-          icon: const Icon(Icons.play_arrow_rounded),
-        ),
-        IconButton(
-          tooltip: 'Edit',
-          onPressed: canWrite ? onEdit : null,
-          mouseCursor: SystemMouseCursors.click,
-          icon: const Icon(Icons.edit_outlined),
-        ),
-        IconButton(
-          tooltip: 'Delete',
-          onPressed: canWrite ? onDelete : null,
-          mouseCursor: SystemMouseCursors.click,
-          color: theme.colorScheme.error,
-          icon: const Icon(Icons.delete_outline_rounded),
-        ),
-      ],
-    );
+    final tone = schedule.enabled ? AppTone.primary : AppTone.warning;
+    final statusColor = appToneColor(theme, tone);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 620;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            compact ? 8 : 16,
-            compact ? 10 : 14,
-            compact ? 8 : 10,
-            compact ? 10 : 12,
-          ),
-          child: compact
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    title,
-                    const SizedBox(height: 8),
-                    Align(alignment: Alignment.centerRight, child: actions),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: title),
-                    const SizedBox(width: 10),
-                    actions,
-                  ],
+        // Four 48dp targets plus a back button do not fit next to a title on a
+        // phone, so edit/delete move into an overflow menu.
+        final compact =
+            AppBreakpoints.classify(constraints.maxWidth) ==
+            AppWidthClass.compact;
+
+        return AppPanelHeader(
+          title: schedule.name,
+          subtitle: schedule.enabled ? 'Enabled' : 'Disabled',
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onBack != null)
+                AppIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back to schedules',
+                  onPressed: onBack,
                 ),
+              Icon(
+                schedule.enabled
+                    ? Icons.event_available_outlined
+                    : Icons.event_busy_outlined,
+                color: statusColor,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+            ],
+          ),
+          actions: [
+            AppIconButton(
+              icon: Icons.play_arrow_rounded,
+              tooltip: 'Run now',
+              variant: AppIconButtonVariant.tonal,
+              onPressed: canWrite && onTrigger != null
+                  ? () => unawaited(onTrigger!())
+                  : null,
+            ),
+            if (compact)
+              PopupMenuButton<String>(
+                tooltip: 'Schedule actions',
+                style: const ButtonStyle(
+                  mouseCursor: WidgetStatePropertyAll(
+                    WidgetStateMouseCursor.clickable,
+                  ),
+                ),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'refresh':
+                      unawaited(onRefresh());
+                    case 'edit':
+                      onEdit?.call();
+                    case 'delete':
+                      onDelete();
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'refresh',
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    child: Row(
+                      children: [
+                        Icon(Icons.refresh_rounded),
+                        SizedBox(width: 10),
+                        Text('Refresh'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'edit',
+                    enabled: canWrite,
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    child: const Row(
+                      children: [
+                        Icon(Icons.edit_outlined),
+                        SizedBox(width: 10),
+                        Text('Edit'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    enabled: canWrite,
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.delete_outline_rounded,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Delete',
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              AppIconButton(
+                icon: Icons.refresh_rounded,
+                tooltip: 'Refresh',
+                onPressed: () => unawaited(onRefresh()),
+              ),
+              AppIconButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit',
+                onPressed: canWrite ? onEdit : null,
+              ),
+              AppIconButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Delete',
+                color: theme.colorScheme.error,
+                onPressed: canWrite ? onDelete : null,
+              ),
+            ],
+          ],
         );
       },
     );
@@ -290,48 +304,54 @@ class _ScheduleSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final params = schedule.params;
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
-        _InfoChip(Icons.repeat_rounded, schedule.type),
-        _InfoChip(
-          Icons.schedule_rounded,
-          schedule.type == 'once'
-              ? _date(schedule.runAt)
-              : schedule.cronExpr ?? '-',
+        AppInfoChip(icon: Icons.repeat_rounded, label: schedule.type),
+        AppInfoChip(
+          icon: Icons.schedule_rounded,
+          label: schedule.type == 'once'
+              ? appFormatDateTime(schedule.runAt)
+              : schedule.cronExpr ?? '—',
         ),
-        _InfoChip(Icons.cloud_queue_rounded, schedule.provider ?? 'Auto'),
-        _InfoChip(Icons.memory_rounded, schedule.modelId ?? 'Auto'),
+        AppInfoChip(
+          icon: Icons.cloud_queue_rounded,
+          label: schedule.provider ?? 'Auto',
+        ),
+        AppInfoChip(
+          icon: Icons.memory_rounded,
+          label: schedule.modelId ?? 'Auto',
+        ),
         if (schedule.systemPrompt?.isNotEmpty == true)
-          _InfoChip(Icons.psychology_outlined, schedule.systemPrompt!),
-        _InfoChip(
-          Icons.build_outlined,
-          schedule.allowedTools?.isNotEmpty == true
+          AppInfoChip(
+            icon: Icons.psychology_outlined,
+            label: schedule.systemPrompt!,
+          ),
+        AppInfoChip(
+          icon: Icons.build_outlined,
+          label: schedule.allowedTools?.isNotEmpty == true
               ? '${schedule.allowedTools!.length} tools'
               : 'All tools',
         ),
-        _InfoChip(
-          Icons.timeline_rounded,
-          schedule.traceEnabled == null
+        AppInfoChip(
+          icon: Icons.timeline_rounded,
+          label: schedule.traceEnabled == null
               ? 'Trace default'
               : schedule.traceEnabled!
               ? 'Trace on'
               : 'Trace off',
         ),
-        _InfoChip(
-          Icons.history_rounded,
-          schedule.retainHistory == 0
+        AppInfoChip(
+          icon: Icons.history_rounded,
+          label: schedule.retainHistory == 0
               ? 'Keep all'
               : 'Keep ${schedule.retainHistory}',
         ),
         if (params != null && !params.isEmpty)
-          _InfoChip(Icons.tune_rounded, _params(params)),
+          AppInfoChip(icon: Icons.tune_rounded, label: _params(params)),
       ],
     );
   }
-
-  String _date(DateTime? date) =>
-      date == null ? '-' : date.toLocal().toString();
 
   String _params(LlmParams params) {
     return [
@@ -340,43 +360,6 @@ class _ScheduleSummary extends StatelessWidget {
       if (params.topP != null) 'top_p=${params.topP}',
       if (params.topK != null) 'top_k=${params.topK}',
     ].join(' · ');
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip(this.icon, this.label);
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: theme.colorScheme.primary),
-          const SizedBox(width: 5),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.68,
-            ),
-            child: Text(
-              label,
-              style: theme.textTheme.bodySmall,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -432,11 +415,10 @@ class _ExecutionHistory extends StatelessWidget {
           children: [
             Text('Previous executions', style: theme.textTheme.titleMedium),
             const Spacer(),
-            IconButton(
+            AppIconButton(
+              icon: Icons.refresh_rounded,
               tooltip: 'Refresh executions',
               onPressed: onRefresh,
-              mouseCursor: SystemMouseCursors.click,
-              icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
@@ -459,11 +441,11 @@ class _ExecutionHistory extends StatelessWidget {
                   title: 'No executions yet',
                   message: 'Run this schedule to build execution history.',
                   icon: Icons.history_rounded,
-                  action: IconButton.filledTonal(
+                  action: AppIconButton(
+                    icon: Icons.refresh_rounded,
                     tooltip: 'Refresh executions',
+                    variant: AppIconButtonVariant.tonal,
                     onPressed: onRefresh,
-                    icon: const Icon(Icons.refresh_rounded),
-                    mouseCursor: SystemMouseCursors.click,
                   ),
                 );
               }
@@ -521,7 +503,7 @@ class _ExecutionCardState extends State<_ExecutionCard> {
           children: [
             LayoutBuilder(
               builder: (context, constraints) {
-                final compact = constraints.maxWidth < 360;
+                final compact = constraints.maxWidth < 320;
                 final statusLine = Row(
                   mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
                   children: [
@@ -531,7 +513,9 @@ class _ExecutionCardState extends State<_ExecutionCard> {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Tooltip(
-                        message: _date(widget.execution.triggeredAt),
+                        message: appFormatDateTime(
+                          widget.execution.triggeredAt,
+                        ),
                         child: Text(
                           appRelativeTime(widget.execution.triggeredAt) ?? '',
                           style: theme.textTheme.bodySmall,
@@ -561,13 +545,11 @@ class _ExecutionCardState extends State<_ExecutionCard> {
                           ),
                         ),
                       ),
-                    IconButton(
+                    AppIconButton(
+                      icon: Icons.delete_outline_rounded,
                       tooltip: 'Delete execution',
-                      onPressed: widget.onDelete,
-                      visualDensity: VisualDensity.compact,
-                      mouseCursor: SystemMouseCursors.click,
                       color: theme.colorScheme.error,
-                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: widget.onDelete,
                     ),
                   ],
                 );
@@ -597,18 +579,20 @@ class _ExecutionCardState extends State<_ExecutionCard> {
               children: [
                 if (widget.execution.providerUsed?.isNotEmpty == true ||
                     widget.execution.modelUsed?.isNotEmpty == true)
-                  _MiniMeta(
-                    [
+                  AppMetaText(
+                    value: [
                       widget.execution.providerUsed,
                       widget.execution.modelUsed,
                     ].where((value) => value?.isNotEmpty == true).join(' · '),
                   ),
                 if (widget.execution.durationMs != null)
-                  _MiniMeta(_duration(widget.execution.durationMs!)),
+                  AppMetaText(value: _duration(widget.execution.durationMs!)),
                 if (widget.execution.llmCalls != null)
-                  _MiniMeta('${widget.execution.llmCalls} LLM calls'),
+                  AppMetaText(value: '${widget.execution.llmCalls} LLM calls'),
                 if (widget.execution.toolCalls != null)
-                  _MiniMeta('${widget.execution.toolCalls} tool calls'),
+                  AppMetaText(
+                    value: '${widget.execution.toolCalls} tool calls',
+                  ),
               ],
             ),
             if (widget.execution.error?.isNotEmpty == true) ...[
@@ -665,43 +649,9 @@ class _ExecutionCardState extends State<_ExecutionCard> {
                       ),
                       if (_responseExpanded) ...[
                         const SizedBox(height: 10),
-                        MarkdownBody(
+                        AppMarkdown(
                           data: widget.execution.response!,
-                          selectable: true,
-                          styleSheet: MarkdownStyleSheet.fromTheme(theme)
-                              .copyWith(
-                                p: theme.textTheme.bodySmall?.copyWith(
-                                  height: 1.55,
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.white
-                                      : null,
-                                ),
-                                h1: theme.textTheme.titleLarge?.copyWith(
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.white
-                                      : null,
-                                ),
-                                h2: theme.textTheme.titleMedium?.copyWith(
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.white
-                                      : null,
-                                ),
-                                h3: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.white
-                                      : null,
-                                ),
-                                listBullet: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.white
-                                      : null,
-                                ),
-                                code: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.brightness == Brightness.dark
-                                      ? Colors.white
-                                      : null,
-                                ),
-                              ),
+                          baseStyle: theme.textTheme.bodySmall,
                         ),
                       ],
                     ],
@@ -715,26 +665,6 @@ class _ExecutionCardState extends State<_ExecutionCard> {
     );
   }
 
-  String _date(DateTime? date) =>
-      date == null ? '-' : date.toLocal().toString();
-
   String _duration(int ms) =>
       ms < 1000 ? '${ms}ms' : '${(ms / 1000).toStringAsFixed(1)}s';
-}
-
-class _MiniMeta extends StatelessWidget {
-  const _MiniMeta(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Text(
-      label,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
-      ),
-    );
-  }
 }

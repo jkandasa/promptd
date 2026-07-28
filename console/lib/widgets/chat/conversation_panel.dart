@@ -21,9 +21,9 @@ class _ConversationPanelState extends State<ConversationPanel> {
   void _enterSelectMode() => setState(() => _selectMode = true);
 
   void _exitSelectMode() => setState(() {
-        _selectMode = false;
-        _selected.clear();
-      });
+    _selectMode = false;
+    _selected.clear();
+  });
 
   void _toggleItem(String id) {
     setState(() {
@@ -67,80 +67,73 @@ class _ConversationPanelState extends State<ConversationPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final conversations = widget.state.conversations;
     final rows = _conversationRows(conversations);
     final allSelected =
         conversations.isNotEmpty && _selected.length == conversations.length;
 
-    return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-            child: _selectMode
-                ? _SelectModeHeader(
-                    selectedCount: _selected.length,
-                    allSelected: allSelected,
-                    onToggleAll: () => _toggleSelectAll(conversations),
-                    onCancel: _exitSelectMode,
-                    onDelete: _selected.isEmpty
-                        ? null
-                        : () => _deleteSelected(context),
-                  )
-                : Row(
-                    children: [
-                      Text(
-                        'Conversations',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const Spacer(),
-                      if (conversations.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Select conversations',
-                          onPressed: _enterSelectMode,
-                          icon: const Icon(
-                            Icons.checklist_rounded,
-                            size: 20,
-                          ),
-                        ),
-                      IconButton.filledTonal(
-                        tooltip: 'New chat',
-                        onPressed: widget.state.startNewConversation,
-                        icon: const Icon(Icons.add_rounded),
-                      ),
-                    ],
+    return AppPanel(
+      header: _selectMode
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.sm,
+                AppSpacing.sm,
+              ),
+              child: _SelectModeHeader(
+                selectedCount: _selected.length,
+                allSelected: allSelected,
+                onToggleAll: () => _toggleSelectAll(conversations),
+                onCancel: _exitSelectMode,
+                onDelete: _selected.isEmpty
+                    ? null
+                    : () => _deleteSelected(context),
+              ),
+            )
+          : AppPanelHeader(
+              title: 'Conversations',
+              subtitle: conversations.isEmpty
+                  ? null
+                  : '${conversations.length} saved',
+              actions: [
+                if (conversations.isNotEmpty)
+                  AppIconButton(
+                    icon: Icons.checklist_rounded,
+                    tooltip: 'Select conversations',
+                    onPressed: _enterSelectMode,
                   ),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: conversations.isEmpty
-                ? const _EmptyConversations()
-                : ListView.builder(
-                    cacheExtent: 900,
-                    padding: const EdgeInsets.all(10),
-                    itemCount: rows.length,
-                    itemBuilder: (context, index) {
-                      final row = rows[index];
-                      final label = row.label;
-                      if (label != null) return _SectionLabel(label: label);
-                      final conversation = row.conversation!;
-                      return RepaintBoundary(
-                        child: _ConversationTile(
-                          state: widget.state,
-                          conversation: conversation,
-                          onSelected: widget.onSelected,
-                          selectMode: _selectMode,
-                          isChecked: _selected.contains(conversation.id),
-                          onToggle: () => _toggleItem(conversation.id),
-                        ),
-                      );
-                    },
+                AppIconButton(
+                  icon: Icons.add_rounded,
+                  tooltip: 'New chat',
+                  variant: AppIconButtonVariant.tonal,
+                  onPressed: widget.state.startNewConversation,
+                ),
+              ],
+            ),
+      body: conversations.isEmpty
+          ? const _EmptyConversations()
+          : ListView.builder(
+              cacheExtent: 900,
+              padding: const EdgeInsets.all(10),
+              itemCount: rows.length,
+              itemBuilder: (context, index) {
+                final row = rows[index];
+                final label = row.label;
+                if (label != null) return _SectionLabel(label: label);
+                final conversation = row.conversation!;
+                return RepaintBoundary(
+                  child: _ConversationTile(
+                    state: widget.state,
+                    conversation: conversation,
+                    onSelected: widget.onSelected,
+                    selectMode: _selectMode,
+                    isChecked: _selected.contains(conversation.id),
+                    onToggle: () => _toggleItem(conversation.id),
                   ),
-          ),
-        ],
-      ),
+                );
+              },
+            ),
     );
   }
 }
@@ -174,24 +167,20 @@ class _SelectModeHeader extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         Text(
-          selectedCount == 0
-              ? 'Select all'
-              : '$selectedCount selected',
+          selectedCount == 0 ? 'Select all' : '$selectedCount selected',
           style: theme.textTheme.titleMedium,
         ),
         const Spacer(),
-        IconButton(
+        AppIconButton(
+          icon: Icons.delete_outline_rounded,
           tooltip: 'Delete selected',
+          color: onDelete != null ? theme.colorScheme.error : null,
           onPressed: onDelete,
-          icon: Icon(
-            Icons.delete_outline_rounded,
-            color: onDelete != null ? theme.colorScheme.error : null,
-          ),
         ),
-        IconButton(
+        AppIconButton(
+          icon: Icons.close_rounded,
           tooltip: 'Cancel',
           onPressed: onCancel,
-          icon: const Icon(Icons.close_rounded),
         ),
       ],
     );
@@ -260,11 +249,9 @@ class _ConversationTileState extends State<_ConversationTile> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: widget.isChecked
-            ? theme.colorScheme.primary.withValues(alpha: 0.08)
-            : selected
-                ? theme.colorScheme.primary.withValues(alpha: 0.1)
-                : Colors.transparent,
+        color: widget.isChecked || selected
+            ? theme.selectedFill
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
@@ -297,7 +284,11 @@ class _ConversationTileState extends State<_ConversationTile> {
                         conversation.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: widget.isChecked || selected
+                              ? theme.selectedForeground
+                              : theme.colorScheme.onSurface,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -305,17 +296,14 @@ class _ConversationTileState extends State<_ConversationTile> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.58),
+                          color: theme.mutedForeground,
                         ),
                       ),
                       const SizedBox(height: 1),
                       Text(
                         _conversationTime(conversation),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.45),
-                          fontSize: 11,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.subtleForeground,
                         ),
                       ),
                     ],
@@ -420,13 +408,9 @@ class _SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.56),
-              fontWeight: FontWeight.w700,
-            ),
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: Theme.of(context).mutedForeground,
+        ),
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'common/app_ui.dart';
+
 class SearchSelectOption<T> {
   const SearchSelectOption({
     required this.value,
@@ -42,7 +44,7 @@ class SearchSelectField<T> extends StatelessWidget {
       child: MouseRegion(
         cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppRadius.mdAll,
           onTap: enabled ? () => _openPicker(context) : null,
           child: InputDecorator(
             decoration: InputDecoration(
@@ -57,7 +59,7 @@ class SearchSelectField<T> extends StatelessWidget {
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: enabled
                     ? theme.colorScheme.onSurface
-                    : theme.colorScheme.onSurface.withValues(alpha: 0.42),
+                    : theme.subtleForeground,
               ),
             ),
           ),
@@ -121,49 +123,52 @@ class _SearchSelectDialogState<T> extends State<_SearchSelectDialog<T>> {
           (option.subtitle?.toLowerCase().contains(query) ?? false);
     }).toList();
 
-    final screenSize = MediaQuery.sizeOf(context);
-    final dialogWidth = screenSize.width < 560 ? screenSize.width * 0.92 : 520.0;
-    final dialogHeight = screenSize.height < 500 ? screenSize.height * 0.85 : 460.0;
-
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: dialogWidth,
-        height: dialogHeight,
-        child: Column(
-          children: [
-            TextField(
-              controller: _queryController,
-              style: Theme.of(context).textTheme.bodyLarge,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Search',
-                prefixIcon: Icon(Icons.search_rounded),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: filtered.isEmpty
-                  ? Center(child: Text(widget.emptyText))
-                  : ListView.separated(
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final option = filtered[index];
-                        return ListTile(
-                          mouseCursor: SystemMouseCursors.click,
-                          title: Text(option.label),
-                          subtitle: option.subtitle == null
-                              ? null
-                              : Text(option.subtitle!),
-                          onTap: () => Navigator.of(context).pop(option.value),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
+    return AppFormDialog(
+      title: widget.title,
+      maxWidth: 520,
+      maxHeight: 520,
+      // The option list scrolls itself.
+      scrollable: false,
+      bodyPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      child: Column(
+        children: [
+          AppSearchField(
+            controller: _queryController,
+            hint: 'Search',
+            // Autofocus opens the keyboard immediately on desktop; on a phone
+            // that would cover most of the list before the user can scan it.
+            autofocus: !AppBreakpoints.isTouchLayout(context),
+            onChanged: () => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Expanded(
+            child: filtered.isEmpty
+                ? AppEmptyState(
+                    title: widget.emptyText,
+                    icon: Icons.search_off_rounded,
+                  )
+                : ListView.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final option = filtered[index];
+                      return ListTile(
+                        mouseCursor: SystemMouseCursors.click,
+                        title: Text(option.label),
+                        subtitle: option.subtitle == null
+                            ? null
+                            : Text(option.subtitle!),
+                        onTap: () => Navigator.of(context).pop(option.value),
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
   }

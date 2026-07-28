@@ -128,7 +128,7 @@ class _TokenMiniMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final style = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+      color: theme.mutedForeground,
       fontSize: 11,
     );
     return Row(

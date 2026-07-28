@@ -6,9 +6,10 @@ import '../common/app_ui.dart';
 import 'admin_card.dart';
 
 class AdminRolesCard extends StatefulWidget {
-  const AdminRolesCard({super.key, required this.state});
+  const AdminRolesCard({super.key, required this.state, this.expand = false});
 
   final PromptdAppState state;
+  final bool expand;
 
   @override
   State<AdminRolesCard> createState() => _AdminRolesCardState();
@@ -34,60 +35,64 @@ class _AdminRolesCardState extends State<AdminRolesCard> {
     return AdminCard(
       title: 'Roles',
       icon: Icons.badge_outlined,
-      action: AppButton(
-        label: 'Role',
+      expand: widget.expand,
+      action: AppIconButton(
         icon: Icons.add_rounded,
+        tooltip: 'Create role',
+        variant: AppIconButtonVariant.tonal,
         onPressed: () => _showRoleDialog(context),
       ),
       filter: AdminFilterField(
         controller: _filterCtrl,
         hint: 'Filter roles…',
-        active: _filter.isNotEmpty,
         onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
-        onClear: () {
-          _filterCtrl.clear();
-          setState(() => _filter = '');
-        },
       ),
       emptyMessage: all.isEmpty ? 'No roles' : 'No matches for "$_filter"',
       children: [
         for (final role in roles)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(role.name),
-            subtitle: Text(role.superAdmin ? 'Super admin' : _permissionSummary(role.permissions)),
-            trailing: Wrap(
-              children: [
-                IconButton(
-                  tooltip: 'Edit',
-                  mouseCursor: SystemMouseCursors.click,
-                  onPressed: () => _showRoleDialog(context, role: role),
-                  icon: const Icon(Icons.edit_outlined),
-                ),
-                IconButton(
-                  tooltip: 'Delete',
-                  mouseCursor: SystemMouseCursors.click,
-                  onPressed: () => _deleteRole(context, role.name),
-                  icon: const Icon(Icons.delete_outline_rounded),
-                ),
-              ],
-            ),
+          AdminListRow(
+            title: role.name,
+            subtitle: role.superAdmin
+                ? 'Super admin'
+                : _permissionSummary(role.permissions),
+            actions: [
+              AppIconButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit',
+                onPressed: () => _showRoleDialog(context, role: role),
+              ),
+              AppIconButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Delete',
+                onPressed: () => _deleteRole(context, role.name),
+              ),
+            ],
           ),
       ],
     );
   }
 
   Future<void> _deleteRole(BuildContext context, String name) async {
-    final ok = await showConfirmDialog(context, title: 'Delete role?', message: 'Delete "$name"?');
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Delete role?',
+      message: 'Delete "$name"?',
+    );
     if (ok) await widget.state.deleteAdminRole(name);
   }
 
   Future<void> _showRoleDialog(BuildContext context, {AdminRole? role}) async {
     final isCreate = role == null;
     final nameCtrl = TextEditingController(text: role?.name ?? '');
-    final modelsCtrl = TextEditingController(text: role?.models.allow.join('\n') ?? '*');
-    final toolsCtrl = TextEditingController(text: role?.tools.allow.join('\n') ?? '*');
-    final promptsCtrl = TextEditingController(text: role?.systemPrompts.allow.join('\n') ?? '*');
+    final modelsCtrl = TextEditingController(
+      text: role?.models.allow.join('\n') ?? '*',
+    );
+    final toolsCtrl = TextEditingController(
+      text: role?.tools.allow.join('\n') ?? '*',
+    );
+    final promptsCtrl = TextEditingController(
+      text: role?.systemPrompts.allow.join('\n') ?? '*',
+    );
     var superAdmin = role?.superAdmin ?? false;
     var p = role?.permissions ?? const Permissions();
 
@@ -98,76 +103,9 @@ class _AdminRolesCardState extends State<AdminRolesCard> {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
           final canSave = nameCtrl.text.trim().isNotEmpty;
-          return AlertDialog(
-            title: Text(isCreate ? 'Create role' : 'Edit role'),
-            content: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: nameCtrl,
-                      enabled: isCreate,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Role name',
-                        hintText: 'e.g. editor',
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: superAdmin,
-                      onChanged: (value) => setState(() => superAdmin = value),
-                      title: const Text('Super admin'),
-                      subtitle: const Text('Bypasses all permission and allow-rule checks'),
-                    ),
-                    if (!superAdmin) ...[
-                      const SizedBox(height: 8),
-                      const AdminFormSectionLabel('Permissions'),
-                      _permissionSwitches(p, (next) => setState(() => p = next)),
-                      const SizedBox(height: 12),
-                      const AdminFormSectionLabel('Allow rules'),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: modelsCtrl,
-                        minLines: 2,
-                        maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'Models',
-                          hintText: allowRulesHint,
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: toolsCtrl,
-                        minLines: 2,
-                        maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'Tools',
-                          hintText: allowRulesHint,
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: promptsCtrl,
-                        minLines: 2,
-                        maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'System prompts',
-                          hintText: allowRulesHint,
-                          alignLabelWithHint: true,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          return AppFormDialog(
+            title: isCreate ? 'Create role' : 'Edit role',
+            icon: Icons.badge_outlined,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -178,42 +116,122 @@ class _AdminRolesCardState extends State<AdminRolesCard> {
                 onPressed: canSave ? () => Navigator.pop(context, true) : null,
               ),
             ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  enabled: isCreate,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Role name',
+                    hintText: 'e.g. editor',
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: superAdmin,
+                  onChanged: (value) => setState(() => superAdmin = value),
+                  title: const Text('Super admin'),
+                  subtitle: const Text(
+                    'Bypasses all permission and allow-rule checks',
+                  ),
+                ),
+                if (!superAdmin) ...[
+                  const SizedBox(height: 8),
+                  const AdminFormSectionLabel('Permissions'),
+                  _permissionSwitches(p, (next) => setState(() => p = next)),
+                  const SizedBox(height: 12),
+                  const AdminFormSectionLabel('Allow rules'),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: modelsCtrl,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Models',
+                      hintText: allowRulesHint,
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: toolsCtrl,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Tools',
+                      hintText: allowRulesHint,
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: promptsCtrl,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'System prompts',
+                      hintText: allowRulesHint,
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           );
         },
       ),
     );
 
     if (result == true) {
-      await widget.state.saveAdminRole(AdminRole(
-        name: nameCtrl.text.trim(),
-        superAdmin: superAdmin,
-        permissions: p,
-        models: RolePolicy(allow: _lines(modelsCtrl.text)),
-        tools: RolePolicy(allow: _lines(toolsCtrl.text)),
-        systemPrompts: RolePolicy(allow: _lines(promptsCtrl.text)),
-      ));
+      await widget.state.saveAdminRole(
+        AdminRole(
+          name: nameCtrl.text.trim(),
+          superAdmin: superAdmin,
+          permissions: p,
+          models: RolePolicy(allow: _lines(modelsCtrl.text)),
+          tools: RolePolicy(allow: _lines(toolsCtrl.text)),
+          systemPrompts: RolePolicy(allow: _lines(promptsCtrl.text)),
+        ),
+      );
     }
   }
 }
 
 Widget _permissionSwitches(Permissions p, ValueChanged<Permissions> onChanged) {
-  SwitchListTile tile(String label, bool value, Permissions Function(bool) copy) =>
-      SwitchListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        value: value,
-        title: Text(label),
-        onChanged: (v) => onChanged(copy(v)),
-      );
+  SwitchListTile tile(
+    String label,
+    bool value,
+    Permissions Function(bool) copy,
+  ) => SwitchListTile(
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    value: value,
+    title: Text(label),
+    onChanged: (v) => onChanged(copy(v)),
+  );
 
-  return Column(children: [
-    tile('Chat', p.chat, (v) => p.copyWith(chat: v)),
-    tile('Upload', p.upload, (v) => p.copyWith(upload: v)),
-    tile('Conversations write', p.conversationsWrite, (v) => p.copyWith(conversationsWrite: v)),
-    tile('Schedules write', p.schedulesWrite, (v) => p.copyWith(schedulesWrite: v)),
-    tile('Traces read', p.tracesRead, (v) => p.copyWith(tracesRead: v)),
-    tile('Admin', p.admin, (v) => p.copyWith(admin: v)),
-  ]);
+  return Column(
+    children: [
+      tile('Chat', p.chat, (v) => p.copyWith(chat: v)),
+      tile('Upload', p.upload, (v) => p.copyWith(upload: v)),
+      tile(
+        'Conversations write',
+        p.conversationsWrite,
+        (v) => p.copyWith(conversationsWrite: v),
+      ),
+      tile(
+        'Schedules write',
+        p.schedulesWrite,
+        (v) => p.copyWith(schedulesWrite: v),
+      ),
+      tile('Traces read', p.tracesRead, (v) => p.copyWith(tracesRead: v)),
+      tile('Admin', p.admin, (v) => p.copyWith(admin: v)),
+    ],
+  );
 }
 
 String _permissionSummary(Permissions p) {

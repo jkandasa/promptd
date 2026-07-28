@@ -34,7 +34,7 @@ class _InlineExpansionState extends State<_InlineExpansion> {
                       ? Icons.keyboard_arrow_down_rounded
                       : Icons.keyboard_arrow_right_rounded,
                   size: 18,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                  color: theme.mutedForeground,
                 ),
                 const SizedBox(width: 4),
                 Expanded(
@@ -104,7 +104,7 @@ class _ContentBlockState extends State<_ContentBlock> {
           Text(
             widget.label!.toUpperCase(),
             style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              color: theme.mutedForeground,
               letterSpacing: 0.6,
             ),
           ),
@@ -189,31 +189,7 @@ class _ContentBlockState extends State<_ContentBlock> {
   }
 
   Widget _buildMarkdown(ThemeData theme, String data, TextStyle? textStyle) {
-    Color? textColor = theme.brightness == Brightness.dark ? Colors.white : null;
-    return MarkdownBody(
-      data: data,
-      selectable: true,
-      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-        p: textStyle?.copyWith(color: textColor),
-        h1: theme.textTheme.titleLarge?.copyWith(color: textColor),
-        h2: theme.textTheme.titleMedium?.copyWith(color: textColor),
-        h3: theme.textTheme.titleSmall?.copyWith(color: textColor),
-        listBullet: textStyle?.copyWith(color: textColor),
-        blockSpacing: 8,
-        code: textStyle?.copyWith(
-          color: textColor,
-          backgroundColor: theme.colorScheme.surfaceContainerHighest,
-        ),
-        codeblockDecoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        blockquoteDecoration: BoxDecoration(
-          border: Border(left: BorderSide(color: theme.colorScheme.primary, width: 3)),
-        ),
-      ),
-    );
+    return AppMarkdown(data: data, baseStyle: textStyle);
   }
 
   Future<void> _copy() async {

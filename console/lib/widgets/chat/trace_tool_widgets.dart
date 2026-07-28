@@ -125,7 +125,7 @@ class _AvailableToolCard extends StatelessWidget {
                 Text(
                   '${params.length} param${params.length == 1 ? '' : 's'}',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                    color: theme.mutedForeground,
                     fontSize: 12,
                   ),
                 ),
@@ -136,7 +136,7 @@ class _AvailableToolCard extends StatelessWidget {
             Text(
               description,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
+                color: theme.mutedForeground,
                 fontSize: 12,
                 height: 1.5,
               ),

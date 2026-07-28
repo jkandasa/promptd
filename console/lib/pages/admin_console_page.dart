@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../state/promptd_app_state.dart';
-import '../widgets/common/app_ui.dart';
 import '../widgets/admin/admin_prompts_card.dart';
 import '../widgets/admin/admin_roles_card.dart';
 import '../widgets/admin/admin_users_card.dart';
+import '../widgets/common/app_ui.dart';
 
 class AdminConsolePage extends StatefulWidget {
   const AdminConsolePage({super.key, required this.state});
@@ -28,25 +28,40 @@ class _AdminConsolePageState extends State<AdminConsolePage> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 900;
+        final widthClass = AppBreakpoints.classify(constraints.maxWidth);
+        final stacked = widthClass.index <= AppWidthClass.medium.index;
+
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Header(
-              loading: widget.state.loadingData,
-              onRefresh: widget.state.refreshAdminData,
+            AppSectionHeader(
+              title: 'Admin',
+              subtitle: 'Manage users, roles, and system prompts.',
+              compact: widthClass == AppWidthClass.compact,
+              actions: AppRefreshButton(
+                loading: widget.state.loadingData,
+                onRefresh: widget.state.refreshAdminData,
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
             Expanded(
-              child: compact
-                  ? ListView(children: _sections())
+              child: stacked
+                  ? RefreshIndicator(
+                      onRefresh: widget.state.refreshAdminData,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: _sections(expand: false),
+                      ),
+                    )
                   : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final section in _sections())
+                        for (final section in _sections(expand: true))
                           Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.only(right: 12),
+                              padding: const EdgeInsets.only(
+                                right: AppSpacing.md,
+                              ),
                               child: section,
                             ),
                           ),
@@ -59,38 +74,9 @@ class _AdminConsolePageState extends State<AdminConsolePage> {
     );
   }
 
-  List<Widget> _sections() => [
-    AdminUsersCard(state: widget.state),
-    AdminRolesCard(state: widget.state),
-    AdminPromptsCard(state: widget.state),
+  List<Widget> _sections({required bool expand}) => [
+    AdminUsersCard(state: widget.state, expand: expand),
+    AdminRolesCard(state: widget.state, expand: expand),
+    AdminPromptsCard(state: widget.state, expand: expand),
   ];
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.loading, required this.onRefresh});
-
-  final bool loading;
-  final Future<void> Function() onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Admin', style: theme.textTheme.headlineSmall),
-              Text(
-                'Manage users, roles, and system prompts.',
-                style: theme.textTheme.bodyMedium,
-              ),
-            ],
-          ),
-        ),
-        AppRefreshButton(loading: loading, onRefresh: onRefresh),
-      ],
-    );
-  }
 }

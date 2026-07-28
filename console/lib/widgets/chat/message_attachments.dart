@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../models/promptd_models.dart';
 import '../../services/file_downloader.dart';
 import '../../theme/app_theme.dart';
+import '../common/app_ui.dart';
 
 class MessageFiles extends StatelessWidget {
   const MessageFiles({super.key, required this.files, required this.loadFileBytes});
@@ -76,7 +77,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                 Text(
                   _fmtFileSize(widget.file.size),
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+                    color: theme.mutedForeground,
                   ),
                 ),
               ],
@@ -118,7 +119,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                       child: Text(
                         widget.file.filename,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     IconButton(
@@ -327,7 +328,7 @@ class _ImageAttachmentState extends State<_ImageAttachment> {
                       child: Text(
                         widget.file.filename,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     IconButton(
@@ -451,7 +452,7 @@ class _FilePreviewMessage extends StatelessWidget {
               filename,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                color: theme.mutedForeground,
               ),
             ),
           ],

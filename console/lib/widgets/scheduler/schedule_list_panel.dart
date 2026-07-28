@@ -30,6 +30,7 @@ class _ScheduleListPanelState extends State<ScheduleListPanel> {
   final _searchController = TextEditingController();
   String _statusFilter = 'all';
   String _sortKey = 'default';
+  bool _refreshing = false;
 
   @override
   void dispose() {
@@ -41,67 +42,102 @@ class _ScheduleListPanelState extends State<ScheduleListPanel> {
   Widget build(BuildContext context) {
     if (!widget.state.me!.permissions.schedulesRead) {
       return const Card(
-        child: Center(
-          child: Text('Schedule access is not enabled for this user.'),
+        child: AppEmptyState(
+          title: 'Schedules unavailable',
+          message: 'Schedule access is not enabled for this user.',
+          icon: Icons.lock_outline_rounded,
         ),
       );
     }
 
+    final all = widget.state.schedules;
     final schedules = _filteredSchedules();
+    final canWrite = widget.state.me?.permissions.schedulesWrite ?? false;
 
-    return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _ListHeader(
-            total: widget.state.schedules.length,
-            visible: schedules.length,
-            canWrite: widget.state.me?.permissions.schedulesWrite ?? false,
-            onCreate: widget.onCreate,
-            onRefresh: widget.onRefresh,
-          ),
-          const Divider(height: 1),
-          _ScheduleToolbar(
-            controller: _searchController,
-            statusFilter: _statusFilter,
-            sortKey: _sortKey,
-            totalCount: widget.state.schedules.length,
-            enabledCount: widget.state.schedules.where((s) => s.enabled).length,
-            disabledCount: widget.state.schedules.where((s) => !s.enabled).length,
-            onSearchChanged: (_) => setState(() {}),
-            onStatusChanged: (value) => setState(() => _statusFilter = value),
-            onSortChanged: (value) => setState(() => _sortKey = value),
-          ),
-          Expanded(
-            child: widget.state.schedules.isEmpty
-                ? _EmptySchedules(onCreate: widget.onCreate)
-                : schedules.isEmpty
-                ? _NoFilterMatches(onClear: _clearFilters)
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth < 640;
-                      return ListView.separated(
-                        padding: EdgeInsets.all(compact ? 10 : 12),
-                        itemCount: schedules.length,
-                        separatorBuilder: (_, _) =>
-                            SizedBox(height: compact ? 8 : 10),
-                        itemBuilder: (context, index) {
-                          final schedule = schedules[index];
-                          return _ScheduleTile(
-                            schedule: schedule,
-                            compact: compact,
-                            selected: schedule.id == widget.selectedId,
-                            onTap: () => widget.onSelected(schedule),
-                            onDoubleTap: () => widget.onOpen(schedule),
-                          );
-                        },
-                      );
-                    },
-                  ),
-          ),
+    return AppPanel(
+      header: AppPanelHeader(
+        title: 'Schedules',
+        subtitle: schedules.length == all.length
+            ? '${all.length} schedule${all.length == 1 ? '' : 's'}'
+            : '${schedules.length} of ${all.length} schedules',
+        actions: [
+          if (widget.onRefresh != null)
+            AppRefreshButton(
+              loading: _refreshing,
+              onRefresh: _refresh,
+              tooltip: 'Refresh schedules',
+              filled: false,
+            ),
+          if (canWrite)
+            AppIconButton(
+              icon: Icons.add_rounded,
+              tooltip: 'New schedule',
+              variant: AppIconButtonVariant.tonal,
+              onPressed: widget.onCreate,
+            ),
         ],
       ),
+      toolbar: _ScheduleToolbar(
+        controller: _searchController,
+        statusFilter: _statusFilter,
+        sortKey: _sortKey,
+        totalCount: all.length,
+        enabledCount: all.where((s) => s.enabled).length,
+        disabledCount: all.where((s) => !s.enabled).length,
+        onSearchChanged: () => setState(() {}),
+        onStatusChanged: (value) => setState(() => _statusFilter = value),
+        onSortChanged: (value) => setState(() => _sortKey = value),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async => widget.onRefresh?.call(),
+        child: all.isEmpty
+            ? _EmptySchedules(onCreate: canWrite ? widget.onCreate : null)
+            : schedules.isEmpty
+            ? _NoFilterMatches(onClear: _clearFilters)
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact =
+                      AppBreakpoints.classify(constraints.maxWidth) ==
+                      AppWidthClass.compact;
+                  return ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      compact ? AppSpacing.md : AppSpacing.lg,
+                      0,
+                      compact ? AppSpacing.md : AppSpacing.lg,
+                      AppSpacing.md,
+                    ),
+                    itemCount: schedules.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final schedule = schedules[index];
+                      return _ScheduleTile(
+                        schedule: schedule,
+                        compact: compact,
+                        selected: schedule.id == widget.selectedId,
+                        onTap: () => widget.onSelected(schedule),
+                        // A double tap is not a discoverable touch gesture;
+                        // on compact layouts a single tap already opens.
+                        onDoubleTap: compact
+                            ? null
+                            : () => widget.onOpen(schedule),
+                      );
+                    },
+                  );
+                },
+              ),
+      ),
     );
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    try {
+      await widget.onRefresh?.call();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   List<Schedule> _filteredSchedules() {
@@ -142,101 +178,6 @@ class _ScheduleListPanelState extends State<ScheduleListPanel> {
   }
 }
 
-class _ListHeader extends StatefulWidget {
-  const _ListHeader({
-    required this.total,
-    required this.visible,
-    required this.canWrite,
-    required this.onCreate,
-    required this.onRefresh,
-  });
-
-  final int total;
-  final int visible;
-  final bool canWrite;
-  final VoidCallback onCreate;
-  final Future<void> Function()? onRefresh;
-
-  @override
-  State<_ListHeader> createState() => _ListHeaderState();
-}
-
-class _ListHeaderState extends State<_ListHeader> {
-  bool _refreshing = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 520;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            compact ? 12 : 16,
-            compact ? 12 : 16,
-            compact ? 8 : 12,
-            compact ? 10 : 14,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Schedules', style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 3),
-                    Text(
-                      widget.visible == widget.total
-                          ? '${widget.total} schedule${widget.total == 1 ? '' : 's'}'
-                          : '${widget.visible} of ${widget.total} schedules',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.64,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (widget.onRefresh != null)
-                AppRefreshButton(
-                  loading: _refreshing,
-                  onRefresh: _refresh,
-                  tooltip: 'Refresh schedules',
-                  filled: false,
-                ),
-              if (widget.canWrite) ...[
-                SizedBox(width: compact ? 2 : 6),
-                compact
-                    ? IconButton.filledTonal(
-                        tooltip: 'Create schedule',
-                        onPressed: widget.onCreate,
-                        mouseCursor: SystemMouseCursors.click,
-                        icon: const Icon(Icons.add_rounded),
-                      )
-                    : AppButton(
-                        label: 'New schedule',
-                        icon: Icons.add_rounded,
-                        onPressed: widget.onCreate,
-                      ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _refreshing = true);
-    try {
-      await widget.onRefresh?.call();
-    } finally {
-      if (mounted) setState(() => _refreshing = false);
-    }
-  }
-}
-
 class _ScheduleToolbar extends StatelessWidget {
   const _ScheduleToolbar({
     required this.controller,
@@ -256,7 +197,7 @@ class _ScheduleToolbar extends StatelessWidget {
   final int totalCount;
   final int enabledCount;
   final int disabledCount;
-  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onSearchChanged;
   final ValueChanged<String> onStatusChanged;
   final ValueChanged<String> onSortChanged;
 
@@ -264,97 +205,77 @@ class _ScheduleToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 640;
-        final useWrappedChips = constraints.maxWidth < 520;
+        final compact =
+            AppBreakpoints.classify(constraints.maxWidth) ==
+            AppWidthClass.compact;
         final search = AppSearchField(
           controller: controller,
           hint: 'Search schedules…',
-          onChanged: () => onSearchChanged(controller.text),
-        );
-        final filterControl = useWrappedChips
-            ? Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  AppChoiceChip(
-                    label: 'All',
-                    count: totalCount,
-                    selected: statusFilter == 'all',
-                    onSelected: () => onStatusChanged('all'),
-                  ),
-                  AppChoiceChip(
-                    label: 'Active',
-                    count: enabledCount,
-                    selected: statusFilter == 'enabled',
-                    onSelected: () => onStatusChanged('enabled'),
-                  ),
-                  AppChoiceChip(
-                    label: 'Disabled',
-                    count: disabledCount,
-                    selected: statusFilter == 'disabled',
-                    onSelected: () => onStatusChanged('disabled'),
-                  ),
-                ],
-              )
-            : SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(value: 'all', label: Text('All ($totalCount)')),
-                  ButtonSegment(
-                    value: 'enabled',
-                    label: Text('Active ($enabledCount)'),
-                  ),
-                  ButtonSegment(
-                    value: 'disabled',
-                    label: Text('Disabled ($disabledCount)'),
-                  ),
-                ],
-                selected: {statusFilter},
-                onSelectionChanged: (value) => onStatusChanged(value.first),
-              );
-        final sort = MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: PopupMenuButton<String>(
-            tooltip: 'Sort schedules',
-            initialValue: sortKey,
-            onSelected: onSortChanged,
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'default', child: Text('Default order')),
-              PopupMenuItem(value: 'name', child: Text('Name')),
-              PopupMenuItem(value: 'lastRun', child: Text('Last run')),
-              PopupMenuItem(value: 'nextRun', child: Text('Next run')),
-            ],
-            child: _SortButton(label: _sortLabel(sortKey)),
-          ),
+          dense: true,
+          onChanged: onSearchChanged,
         );
         final filters = Wrap(
-          spacing: 12,
-          runSpacing: 10,
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            filterControl,
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: sort,
+            AppSegmentedFilter<String>(
+              selected: statusFilter,
+              onSelected: onStatusChanged,
+              chipThreshold: 380,
+              options: [
+                AppFilterOption(value: 'all', label: 'All', count: totalCount),
+                AppFilterOption(
+                  value: 'enabled',
+                  label: 'Active',
+                  count: enabledCount,
+                ),
+                AppFilterOption(
+                  value: 'disabled',
+                  label: 'Disabled',
+                  count: disabledCount,
+                ),
+              ],
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Sort schedules',
+              initialValue: sortKey,
+              onSelected: onSortChanged,
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'default', child: Text('Default order')),
+                PopupMenuItem(value: 'name', child: Text('Name')),
+                PopupMenuItem(value: 'lastRun', child: Text('Last run')),
+                PopupMenuItem(value: 'nextRun', child: Text('Next run')),
+              ],
+              child: AppInfoChip(
+                icon: Icons.sort_rounded,
+                label: _sortLabel(sortKey),
+                trailingIcon: Icons.keyboard_arrow_down_rounded,
+              ),
             ),
           ],
         );
 
         return Padding(
           padding: EdgeInsets.fromLTRB(
-            compact ? 12 : 16,
-            12,
-            compact ? 12 : 16,
-            10,
+            compact ? AppSpacing.md : AppSpacing.lg,
+            AppSpacing.md,
+            compact ? AppSpacing.md : AppSpacing.lg,
+            AppSpacing.md,
           ),
           child: compact
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [search, const SizedBox(height: 10), filters],
+                  children: [
+                    search,
+                    const SizedBox(height: AppSpacing.sm),
+                    filters,
+                  ],
                 )
               : Row(
                   children: [
-                    SizedBox(width: 340, child: search),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 320, child: search),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(child: filters),
                   ],
                 ),
@@ -373,38 +294,6 @@ class _ScheduleToolbar extends StatelessWidget {
   }
 }
 
-class _SortButton extends StatelessWidget {
-  const _SortButton({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.sort_rounded, size: 16),
-            const SizedBox(width: 6),
-            Text(label, style: theme.textTheme.labelMedium),
-            const SizedBox(width: 2),
-            const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ScheduleTile extends StatelessWidget {
   const _ScheduleTile({
     required this.schedule,
@@ -418,177 +307,119 @@ class _ScheduleTile extends StatelessWidget {
   final bool compact;
   final bool selected;
   final VoidCallback onTap;
-  final VoidCallback onDoubleTap;
+  final VoidCallback? onDoubleTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Material(
-      color: selected
-          ? theme.colorScheme.primary.withValues(alpha: 0.08)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
+      color: selected ? theme.selectedFill : Colors.transparent,
+      borderRadius: AppRadius.smAll,
       child: InkWell(
         onTap: onTap,
         onDoubleTap: onDoubleTap,
         mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppRadius.smAll,
         child: Container(
-          padding: EdgeInsets.all(compact ? 11 : 14),
+          padding: EdgeInsets.all(compact ? AppSpacing.md : 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppRadius.smAll,
             border: Border.all(
               color: selected
-                  ? theme.colorScheme.primary.withValues(alpha: 0.42)
+                  ? theme.colorScheme.primary
                   : theme.colorScheme.outlineVariant,
             ),
           ),
-          child: compact ? _compactContent(context) : _wideContent(context),
-        ),
-      ),
-    );
-  }
-
-  Widget _wideContent(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Icon(
-          schedule.enabled
-              ? Icons.event_available_outlined
-              : Icons.event_busy_outlined,
-          color: schedule.enabled
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurface.withValues(alpha: 0.48),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(schedule.name, style: theme.textTheme.titleMedium),
-                  AppPill(
-                    label: schedule.enabled ? 'enabled' : 'disabled',
-                    tone: schedule.enabled ? AppTone.success : AppTone.warning,
+                  if (!compact) ...[
+                    Icon(
+                      schedule.enabled
+                          ? Icons.event_available_outlined
+                          : Icons.event_busy_outlined,
+                      color: schedule.enabled
+                          ? theme.colorScheme.primary
+                          : theme.subtleForeground,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 7,
+                          runSpacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              schedule.name,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            AppPill(
+                              label: schedule.enabled ? 'enabled' : 'disabled',
+                              tone: schedule.enabled
+                                  ? AppTone.success
+                                  : AppTone.warning,
+                            ),
+                            AppPill(
+                              label: schedule.type,
+                              tone: schedule.type == 'cron'
+                                  ? AppTone.primary
+                                  : AppTone.warning,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          schedule.prompt,
+                          maxLines: compact ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.mutedForeground,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  AppPill(
-                    label: schedule.type,
-                    tone: schedule.type == 'cron'
-                        ? AppTone.primary
-                        : AppTone.warning,
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: theme.subtleForeground,
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                schedule.prompt,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.66),
-                ),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
-                spacing: 12,
-                runSpacing: 4,
+                spacing: compact ? 10 : AppSpacing.md,
+                runSpacing: 5,
                 children: [
-                  _MetaText('Schedule', _scheduleLine(schedule)),
-                  _MetaText('Last', appRelativeTime(schedule.lastRunAt) ?? '-'),
-                  _MetaText(
-                    'Next',
-                    schedule.enabled
-                        ? appRelativeTime(schedule.nextRunAt) ?? '-'
-                        : '-',
+                  AppMetaText(
+                    label: 'Schedule',
+                    value: _scheduleLine(schedule),
+                  ),
+                  AppMetaText(
+                    label: 'Last',
+                    value: appRelativeTime(schedule.lastRunAt) ?? '—',
+                  ),
+                  AppMetaText(
+                    label: 'Next',
+                    value: schedule.enabled
+                        ? appRelativeTime(schedule.nextRunAt) ?? '—'
+                        : '—',
                   ),
                 ],
               ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Icon(
-          Icons.chevron_right_rounded,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.42),
-        ),
-      ],
-    );
-  }
-
-  Widget _compactContent(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(schedule.name, style: theme.textTheme.titleSmall),
-                      AppPill(
-                        label: schedule.enabled ? 'enabled' : 'disabled',
-                        tone: schedule.enabled
-                            ? AppTone.success
-                            : AppTone.warning,
-                      ),
-                      AppPill(
-                        label: schedule.type,
-                        tone: schedule.type == 'cron'
-                            ? AppTone.primary
-                            : AppTone.warning,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    schedule.prompt,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.68,
-                      ),
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.42),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 5,
-          children: [
-            _MetaText('Schedule', _scheduleLine(schedule)),
-            _MetaText('Last', appRelativeTime(schedule.lastRunAt) ?? '-'),
-            _MetaText(
-              'Next',
-              schedule.enabled ? appRelativeTime(schedule.nextRunAt) ?? '-' : '-',
-            ),
-          ],
-        ),
-      ],
+      ),
     );
   }
 
@@ -596,44 +427,16 @@ class _ScheduleTile extends StatelessWidget {
     if (schedule.type == 'once') {
       return schedule.runAt == null
           ? 'Once'
-          : 'Once · ${schedule.runAt!.toLocal()}';
+          : 'Once · ${appFormatDateTime(schedule.runAt)}';
     }
     return schedule.cronExpr ?? 'cron';
-  }
-
-}
-
-class _MetaText extends StatelessWidget {
-  const _MetaText(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return RichText(
-      text: TextSpan(
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
-        ),
-        children: [
-          TextSpan(
-            text: '$label: ',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          TextSpan(text: value),
-        ],
-      ),
-      overflow: TextOverflow.ellipsis,
-    );
   }
 }
 
 class _EmptySchedules extends StatelessWidget {
   const _EmptySchedules({required this.onCreate});
 
-  final VoidCallback onCreate;
+  final VoidCallback? onCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -641,11 +444,13 @@ class _EmptySchedules extends StatelessWidget {
       title: 'No schedules configured',
       message: 'Create a scheduled prompt to run it automatically.',
       icon: Icons.event_repeat_rounded,
-      action: AppButton(
-        label: 'Create first schedule',
-        icon: Icons.add_rounded,
-        onPressed: onCreate,
-      ),
+      action: onCreate == null
+          ? null
+          : AppButton(
+              label: 'Create first schedule',
+              icon: Icons.add_rounded,
+              onPressed: onCreate,
+            ),
     );
   }
 }

@@ -1,6 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'app_dimens.dart';
+
+/// Promptd's Material 3 theme.
+///
+/// The colour schemes below spell out the *full* tonal set. Earlier versions
+/// listed only the nine required roles, so every `*Container` role silently
+/// fell back to its base colour (`ColorScheme.secondaryContainer ?? secondary`,
+/// `surfaceContainerHighest ?? surface`, …). That is what made
+///   * the bottom navigation indicator a dark slate pill in light mode,
+///   * every `IconButton.filledTonal` a heavy dark-slate circle,
+///   * every well / chip / code block invisible (`surfaceContainerHighest`
+///     resolved to plain `surface`), and
+///   * `colorScheme.tertiary` unreadable in both modes.
 class AppTheme {
   static const Color primary = Color(0xFF5B21B6);
   static const Color primaryDark = Color(0xFF7C3AED);
@@ -17,16 +30,37 @@ class AppTheme {
   static ThemeData light() {
     const scheme = ColorScheme(
       brightness: Brightness.light,
+      // Brand
       primary: primary,
       onPrimary: Colors.white,
+      primaryContainer: Color(0xFFEDE9FE),
+      onPrimaryContainer: Color(0xFF4C1D95),
+      // Neutral accent
       secondary: Color(0xFF475569),
       onSecondary: Colors.white,
+      secondaryContainer: Color(0xFFE2E8F0),
+      onSecondaryContainer: Color(0xFF334155),
+      // Secondary accent — used as a *foreground* for metrics, so it has to be
+      // a saturated colour, not the pale fill it used to be.
+      tertiary: Color(0xFF7C3AED),
+      onTertiary: Colors.white,
+      tertiaryContainer: Color(0xFFF5F3FF),
+      onTertiaryContainer: Color(0xFF4C1D95),
       error: Color(0xFFB42318),
       onError: Colors.white,
+      errorContainer: Color(0xFFFEE4E2),
+      onErrorContainer: Color(0xFF7A271A),
+      // Surfaces, lowest → highest elevation
       surface: Colors.white,
       onSurface: ink,
-      tertiary: Color(0xFFEDE9FE),
-      onTertiary: ink,
+      onSurfaceVariant: Color(0xFF55617A),
+      surfaceDim: Color(0xFFE9EDF3),
+      surfaceBright: Colors.white,
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: Color(0xFFFAFBFD),
+      surfaceContainer: Color(0xFFF4F6FA),
+      surfaceContainerHigh: Color(0xFFEEF1F6),
+      surfaceContainerHighest: Color(0xFFE9EDF4),
       outline: outline,
       outlineVariant: Color(0xFFEBEEF5),
       shadow: Color(0x140F172A),
@@ -45,14 +79,30 @@ class AppTheme {
       brightness: Brightness.dark,
       primary: primaryDark,
       onPrimary: Colors.white,
+      primaryContainer: Color(0xFF2E1065),
+      onPrimaryContainer: Color(0xFFDDD6FE),
       secondary: Color(0xFFCBD5E1),
       onSecondary: ink,
+      secondaryContainer: Color(0xFF1E293B),
+      onSecondaryContainer: Color(0xFFE2E8F0),
+      tertiary: Color(0xFFA78BFA),
+      onTertiary: ink,
+      tertiaryContainer: Color(0xFF241B4F),
+      onTertiaryContainer: Color(0xFFDDD6FE),
       error: Color(0xFFF97066),
       onError: ink,
+      errorContainer: Color(0xFF55160C),
+      onErrorContainer: Color(0xFFFDA29B),
       surface: Color(0xFF0B1120),
       onSurface: Color(0xFFF8FAFC),
-      tertiary: Color(0xFF1E1B4B),
-      onTertiary: Color(0xFFF8FAFC),
+      onSurfaceVariant: Color(0xFF94A3B8),
+      surfaceDim: Color(0xFF060B15),
+      surfaceBright: Color(0xFF22304A),
+      surfaceContainerLowest: Color(0xFF070D18),
+      surfaceContainerLow: Color(0xFF0E1526),
+      surfaceContainer: Color(0xFF121A2C),
+      surfaceContainerHigh: Color(0xFF172034),
+      surfaceContainerHighest: Color(0xFF1C263C),
       outline: Color(0xFF263247),
       outlineVariant: Color(0xFF182235),
       shadow: Color(0x66000000),
@@ -77,17 +127,24 @@ class AppTheme {
           : mist,
     );
 
+    // Type scale. The console uses four title levels, in descending order:
+    //   headlineSmall — page title       (titleLarge on compact windows)
+    //   titleMedium   — panel/card/dialog title
+    //   titleSmall    — list row / item title
+    //   labelLarge    — group label (rendered in onSurfaceVariant)
+    // Secondary text takes its colour from the scheme rather than an alpha over
+    // onSurface, so it is tuned per mode instead of dimmed by a fixed amount.
     final textTheme = base.textTheme.copyWith(
       displayLarge: _font(48, FontWeight.w700, color: scheme.onSurface),
       displayMedium: _font(40, FontWeight.w700, color: scheme.onSurface),
       headlineMedium: _font(28, FontWeight.w700, color: scheme.onSurface),
+      headlineSmall: _font(22, FontWeight.w700, color: scheme.onSurface),
       titleLarge: _font(20, FontWeight.w700, color: scheme.onSurface),
       titleMedium: _font(16, FontWeight.w600, color: scheme.onSurface),
+      titleSmall: _font(15, FontWeight.w600, color: scheme.onSurface),
       bodyLarge: _font(15, FontWeight.w500, color: scheme.onSurface),
-      bodyMedium: _font(14, FontWeight.w500,
-          color: scheme.onSurface.withValues(alpha: 0.88)),
-      bodySmall: _font(12, FontWeight.w500,
-          color: scheme.onSurface.withValues(alpha: 0.78)),
+      bodyMedium: _font(14, FontWeight.w500, color: scheme.onSurface),
+      bodySmall: _font(12, FontWeight.w500, color: scheme.onSurfaceVariant),
       labelLarge: _font(14, FontWeight.w700, color: scheme.onSurface),
       labelMedium: _font(12, FontWeight.w600, color: scheme.onSurface),
       labelSmall: _font(11, FontWeight.w600, color: scheme.onSurface),
@@ -95,9 +152,15 @@ class AppTheme {
 
     // Button text style: w500 from the same _font() so the correct variant
     // is loaded (not a copyWith over a variant-specific fontFamily string).
-    final buttonTextStyle = WidgetStatePropertyAll(
-      _font(14, FontWeight.w500),
-    );
+    final buttonTextStyle = WidgetStatePropertyAll(_font(14, FontWeight.w500));
+
+    // One selection language for the whole console: a `primaryContainer` fill
+    // with an `onPrimaryContainer` foreground. Navigation (bottom bar, rail,
+    // extended rail), segmented filters, chips and selected list rows all use
+    // it, so a filter looks the same whether it renders as segments on a
+    // tablet or as chips on a phone.
+    final selectedFill = scheme.primaryContainer;
+    final selectedForeground = scheme.onPrimaryContainer;
 
     return base.copyWith(
       textTheme: textTheme,
@@ -109,32 +172,62 @@ class AppTheme {
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        elevation: 0,
+        height: 64,
+        backgroundColor: scheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        indicatorColor: selectedFill,
+        indicatorShape: const StadiumBorder(),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 22,
+            color: selected ? selectedForeground : scheme.onSurfaceVariant,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium!.copyWith(
+            color: selected ? scheme.primary : scheme.onSurfaceVariant,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          );
+        }),
+      ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: Colors.transparent,
-        selectedIconTheme: const IconThemeData(size: 22),
+        indicatorColor: selectedFill,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(size: 22, color: selectedForeground),
         unselectedIconTheme: IconThemeData(
           size: 20,
-          color: scheme.onSurface.withValues(alpha: 0.7),
+          color: scheme.onSurfaceVariant,
         ),
-        indicatorColor: scheme.primary.withValues(alpha: 0.12),
-        selectedLabelTextStyle: textTheme.labelLarge?.copyWith(
+        selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
           color: scheme.primary,
+          fontWeight: FontWeight.w700,
         ),
-        unselectedLabelTextStyle: textTheme.bodyMedium,
+        unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+          color: scheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        selectedColor: scheme.primary,
-        secondarySelectedColor: scheme.primary,
-        checkmarkColor: scheme.onPrimary,
+        selectedColor: selectedFill,
+        secondarySelectedColor: selectedFill,
+        checkmarkColor: selectedForeground,
+        backgroundColor: scheme.surface,
         labelStyle: textTheme.labelMedium?.copyWith(color: scheme.onSurface),
         secondaryLabelStyle: textTheme.labelMedium?.copyWith(
-          color: scheme.onPrimary,
+          color: selectedForeground,
         ),
         side: BorderSide(color: scheme.outline),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
       ),
       dialogTheme: DialogThemeData(
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: textTheme.titleMedium,
         contentTextStyle: textTheme.bodyMedium,
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
@@ -144,23 +237,24 @@ class AppTheme {
           color: scheme.onSurface,
           fontWeight: FontWeight.w600,
         ),
-        subtitleTextStyle: textTheme.bodySmall?.copyWith(
-          color: scheme.onSurface.withValues(alpha: 0.68),
-        ),
+        subtitleTextStyle: textTheme.bodySmall,
         leadingAndTrailingTextStyle: textTheme.labelMedium,
+        selectedColor: selectedForeground,
+        selectedTileColor: selectedFill,
+        iconColor: scheme.onSurfaceVariant,
       ),
       popupMenuTheme: PopupMenuThemeData(
         textStyle: textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
         labelTextStyle: WidgetStatePropertyAll(
           textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
         ),
-        iconColor: scheme.onSurface.withValues(alpha: 0.78),
+        iconColor: scheme.onSurfaceVariant,
         mouseCursor: WidgetStateMouseCursor.clickable,
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
         shadowColor: scheme.shadow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppRadius.smAll,
           side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
@@ -172,7 +266,7 @@ class AppTheme {
       ),
       dataTableTheme: DataTableThemeData(
         headingTextStyle: textTheme.labelMedium?.copyWith(
-          color: scheme.onSurface,
+          color: scheme.onSurfaceVariant,
           fontWeight: FontWeight.w700,
         ),
         dataTextStyle: textTheme.bodySmall?.copyWith(color: scheme.onSurface),
@@ -183,7 +277,7 @@ class AppTheme {
         color: scheme.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.mdAll,
           side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
@@ -192,25 +286,46 @@ class AppTheme {
         thickness: 1,
       ),
       tooltipTheme: TooltipThemeData(
-        textStyle: textTheme.bodySmall?.copyWith(color: scheme.surface),
+        textStyle: textTheme.bodySmall?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
         decoration: BoxDecoration(
-          color: scheme.onSurface.withValues(alpha: 0.92),
+          color: scheme.inverseSurface.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(6),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        contentTextStyle: textTheme.bodyMedium?.copyWith(color: scheme.surface),
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: const ButtonStyle(
-          mouseCursor: WidgetStatePropertyAll(WidgetStateMouseCursor.clickable),
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return scheme.onSurface.withValues(alpha: 0.38);
+            }
+            return null;
+          }),
+          mouseCursor: const WidgetStatePropertyAll(
+            WidgetStateMouseCursor.clickable,
+          ),
         ),
+      ),
+      switchTheme: SwitchThemeData(
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return scheme.outline;
+        }),
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
           textStyle: buttonTextStyle,
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
           ),
           mouseCursor: const WidgetStatePropertyAll(
             WidgetStateMouseCursor.clickable,
@@ -221,7 +336,9 @@ class AppTheme {
         style: ButtonStyle(
           textStyle: buttonTextStyle,
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
           ),
           mouseCursor: const WidgetStatePropertyAll(
             WidgetStateMouseCursor.clickable,
@@ -231,8 +348,11 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
           textStyle: buttonTextStyle,
+          side: WidgetStatePropertyAll(BorderSide(color: scheme.outline)),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
           ),
           mouseCursor: const WidgetStatePropertyAll(
             WidgetStateMouseCursor.clickable,
@@ -241,11 +361,33 @@ class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          textStyle: WidgetStatePropertyAll(
-            _font(12, FontWeight.w500),
-          ),
+          textStyle: WidgetStatePropertyAll(_font(12, FontWeight.w500)),
+          // Without these, M3 falls back to secondaryContainer/onSecondary-
+          // Container, which rendered the selected segment as a dark slate
+          // block next to violet chips carrying the same meaning.
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return selectedFill;
+            return scheme.surface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return scheme.onSurface.withValues(alpha: 0.38);
+            }
+            if (states.contains(WidgetState.selected)) {
+              return selectedForeground;
+            }
+            return scheme.onSurfaceVariant;
+          }),
+          side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return BorderSide(color: scheme.primary);
+            }
+            return BorderSide(color: scheme.outline);
+          }),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
           ),
           mouseCursor: const WidgetStatePropertyAll(
             WidgetStateMouseCursor.clickable,
@@ -256,32 +398,34 @@ class AppTheme {
         filled: true,
         fillColor: scheme.surface,
         labelStyle: textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurface.withValues(alpha: 0.68),
+          color: scheme.onSurfaceVariant,
         ),
         floatingLabelStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.primary,
           fontWeight: FontWeight.w600,
         ),
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurface.withValues(alpha: 0.55),
+          color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
         ),
+        prefixIconColor: scheme.onSurfaceVariant,
+        suffixIconColor: scheme.onSurfaceVariant,
         helperStyle: textTheme.bodySmall,
         errorStyle: textTheme.bodySmall?.copyWith(color: scheme.error),
         counterStyle: textTheme.bodySmall,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: BorderSide(color: scheme.outline),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: BorderSide(color: scheme.outline),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: BorderSide(color: scheme.primary, width: 1.4),
         ),
       ),

@@ -124,250 +124,220 @@ class _ScheduleFormPanelState extends State<ScheduleFormPanel> {
         .map((provider) => provider.name)
         .toList();
 
-    return Card(
-      child: Form(
-        key: _formKey,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
-              child: Row(
-                children: [
-                  if (widget.onBack != null) ...[
-                    IconButton(
-                      tooltip: 'Back to schedules',
-                      onPressed: widget.onBack,
-                      mouseCursor: SystemMouseCursors.click,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(
-                    child: Text(
-                      widget.initial == null
-                          ? 'Create Schedule'
-                          : 'Edit Schedule',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                  ),
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: Switch(
-                      value: _enabled,
-                      onChanged: (value) => setState(() => _enabled = value),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text('Enabled', style: theme.textTheme.bodySmall),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _SectionTitle('Schedule'),
-                  TextFormField(
-                    controller: _nameController,
-                    style: theme.textTheme.bodyLarge,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'Daily summary',
-                    ),
-                    validator: _required('Name is required'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _promptController,
-                    style: theme.textTheme.bodyLarge,
-                    minLines: 4,
-                    maxLines: 8,
-                    decoration: const InputDecoration(
-                      labelText: 'Prompt',
-                      hintText:
-                          'Write a concise summary of today\'s key events...',
-                      helperText:
-                          'Sent to the model as the user message on every execution.',
-                      alignLabelWithHint: true,
-                    ),
-                    validator: _required('Prompt is required'),
-                  ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'cron', label: Text('Recurring')),
-                      ButtonSegment(value: 'once', label: Text('One-time')),
-                    ],
-                    selected: {_type},
-                    onSelectionChanged: (value) {
-                      setState(() => _type = value.first);
-                    },
-                    style: const ButtonStyle(
-                      mouseCursor: WidgetStatePropertyAll(
-                        SystemMouseCursors.click,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_type == 'cron')
-                    _cronField(theme)
-                  else
-                    _runAtField(theme),
-                  const SizedBox(height: 12),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final twoCol = constraints.maxWidth >= 620;
-                      final children = [
-                        _retainHistory(theme),
-                        _traceModeSelector(theme),
-                      ];
-                      if (!twoCol) {
-                        return Column(
-                          children: [
-                            children[0],
-                            const SizedBox(height: 12),
-                            children[1],
-                          ],
-                        );
-                      }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: children[0]),
-                          const SizedBox(width: 12),
-                          Expanded(child: children[1]),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 20),
-                  _SectionTitle('Model'),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final twoCol = constraints.maxWidth >= 620;
-                      final providerField = SearchSelectField<String>(
-                        label: 'Provider',
-                        width: double.infinity,
-                        value: _provider ?? '',
-                        enabled: true,
-                        options: [
-                          const SearchSelectOption(
-                            value: '',
-                            label: 'Auto',
-                            subtitle: 'Server selects provider',
-                          ),
-                          for (final name in providerNames)
-                            SearchSelectOption(value: name, label: name),
-                        ],
-                        onChanged: (value) {
-                          setState(() {
-                            _provider = value?.isEmpty == true ? null : value;
-                            _modelId = null;
-                          });
-                        },
-                      );
-                      final modelField = SearchSelectField<String>(
-                        label: 'Model',
-                        width: double.infinity,
-                        value: _modelId ?? '',
-                        enabled: models.isNotEmpty,
-                        emptyText: 'No models',
-                        options: [
-                          const SearchSelectOption(
-                            value: '',
-                            label: 'Auto',
-                            subtitle: 'Use server/model default',
-                          ),
-                          for (final model in models)
-                            SearchSelectOption(
-                              value: model.id,
-                              label: model.label,
-                              subtitle: [
-                                if (model.provider?.isNotEmpty == true)
-                                  model.provider!,
-                                model.id,
-                                if (model.source?.isNotEmpty == true)
-                                  model.source!,
-                              ].join(' · '),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          setState(() {
-                            _modelId = value?.isEmpty == true ? null : value;
-                          });
-                        },
-                      );
-                      if (!twoCol) {
-                        return Column(
-                          children: [
-                            providerField,
-                            const SizedBox(height: 12),
-                            modelField,
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: providerField),
-                          const SizedBox(width: 12),
-                          Expanded(child: modelField),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  SearchSelectField<String>(
-                    label: 'System prompt',
-                    width: double.infinity,
-                    value: _systemPrompt,
-                    enabled: widget.state.uiConfig.systemPrompts.isNotEmpty,
-                    emptyText: 'No prompts',
-                    options: [
-                      for (final prompt in widget.state.uiConfig.systemPrompts)
-                        SearchSelectOption(
-                          value: prompt.name,
-                          label: prompt.name,
-                        ),
-                    ],
-                    onChanged: (value) => setState(() => _systemPrompt = value),
-                  ),
-                  const SizedBox(height: 16),
-                  _allowedToolsField(theme),
-                  const SizedBox(height: 20),
-                  _SectionTitle('LLM Parameters'),
-                  Text(
-                    'Leave blank to use model or global defaults.',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 10),
-                  _paramsGrid(theme),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: _saving ? null : widget.onCancel,
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  AppButton(
-                    label: widget.initial == null
-                        ? 'Create schedule'
-                        : 'Save changes',
-                    icon: Icons.save_rounded,
-                    onPressed: _save,
-                    loading: _saving,
-                  ),
-                ],
+    return Form(
+      key: _formKey,
+      child: AppPanel(
+        header: AppPanelHeader(
+          title: widget.initial == null ? 'Create Schedule' : 'Edit Schedule',
+          subtitle: _enabled ? 'Enabled' : 'Disabled',
+          leading: widget.onBack == null
+              ? null
+              : AppIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back to schedules',
+                  onPressed: widget.onBack,
+                ),
+          actions: [
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Switch(
+                value: _enabled,
+                onChanged: (value) => setState(() => _enabled = value),
               ),
             ),
           ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            _SectionTitle('Schedule'),
+            TextFormField(
+              controller: _nameController,
+              style: theme.textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                hintText: 'Daily summary',
+              ),
+              validator: _required('Name is required'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _promptController,
+              style: theme.textTheme.bodyLarge,
+              minLines: 4,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                labelText: 'Prompt',
+                hintText: 'Write a concise summary of today\'s key events...',
+                helperText:
+                    'Sent to the model as the user message on every execution.',
+                alignLabelWithHint: true,
+              ),
+              validator: _required('Prompt is required'),
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'cron', label: Text('Recurring')),
+                ButtonSegment(value: 'once', label: Text('One-time')),
+              ],
+              selected: {_type},
+              onSelectionChanged: (value) {
+                setState(() => _type = value.first);
+              },
+              style: const ButtonStyle(
+                mouseCursor: WidgetStatePropertyAll(SystemMouseCursors.click),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_type == 'cron') _cronField(theme) else _runAtField(theme),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final twoCol = constraints.maxWidth >= AppBreakpoints.compact;
+                final children = [
+                  _retainHistory(theme),
+                  _traceModeSelector(theme),
+                ];
+                if (!twoCol) {
+                  return Column(
+                    children: [
+                      children[0],
+                      const SizedBox(height: 12),
+                      children[1],
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: children[0]),
+                    const SizedBox(width: 12),
+                    Expanded(child: children[1]),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 20),
+            _SectionTitle('Model'),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final twoCol = constraints.maxWidth >= AppBreakpoints.compact;
+                final providerField = SearchSelectField<String>(
+                  label: 'Provider',
+                  width: double.infinity,
+                  value: _provider ?? '',
+                  enabled: true,
+                  options: [
+                    const SearchSelectOption(
+                      value: '',
+                      label: 'Auto',
+                      subtitle: 'Server selects provider',
+                    ),
+                    for (final name in providerNames)
+                      SearchSelectOption(value: name, label: name),
+                  ],
+                  onChanged: (value) {
+                    setState(() {
+                      _provider = value?.isEmpty == true ? null : value;
+                      _modelId = null;
+                    });
+                  },
+                );
+                final modelField = SearchSelectField<String>(
+                  label: 'Model',
+                  width: double.infinity,
+                  value: _modelId ?? '',
+                  enabled: models.isNotEmpty,
+                  emptyText: 'No models',
+                  options: [
+                    const SearchSelectOption(
+                      value: '',
+                      label: 'Auto',
+                      subtitle: 'Use server/model default',
+                    ),
+                    for (final model in models)
+                      SearchSelectOption(
+                        value: model.id,
+                        label: model.label,
+                        subtitle: [
+                          if (model.provider?.isNotEmpty == true)
+                            model.provider!,
+                          model.id,
+                          if (model.source?.isNotEmpty == true) model.source!,
+                        ].join(' · '),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    setState(() {
+                      _modelId = value?.isEmpty == true ? null : value;
+                    });
+                  },
+                );
+                if (!twoCol) {
+                  return Column(
+                    children: [
+                      providerField,
+                      const SizedBox(height: 12),
+                      modelField,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: providerField),
+                    const SizedBox(width: 12),
+                    Expanded(child: modelField),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            SearchSelectField<String>(
+              label: 'System prompt',
+              width: double.infinity,
+              value: _systemPrompt,
+              enabled: widget.state.uiConfig.systemPrompts.isNotEmpty,
+              emptyText: 'No prompts',
+              options: [
+                for (final prompt in widget.state.uiConfig.systemPrompts)
+                  SearchSelectOption(value: prompt.name, label: prompt.name),
+              ],
+              onChanged: (value) => setState(() => _systemPrompt = value),
+            ),
+            const SizedBox(height: 16),
+            _allowedToolsField(theme),
+            const SizedBox(height: 20),
+            _SectionTitle('LLM Parameters'),
+            Text(
+              'Leave blank to use model or global defaults.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            _paramsGrid(theme),
+          ],
+        ),
+        footer: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: AppSpacing.sm,
+            overflowSpacing: AppSpacing.sm,
+            children: [
+              TextButton(
+                onPressed: _saving ? null : widget.onCancel,
+                child: const Text('Cancel'),
+              ),
+              AppButton(
+                label: widget.initial == null
+                    ? 'Create schedule'
+                    : 'Save changes',
+                icon: Icons.save_rounded,
+                onPressed: _save,
+                loading: _saving,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -519,14 +489,17 @@ class _ScheduleFormPanelState extends State<ScheduleFormPanel> {
           child: InputDecorator(
             decoration: const InputDecoration(
               labelText: 'Allowed tools',
-              helperText: 'Leave as all tools unless this schedule needs limits.',
+              helperText:
+                  'Leave as all tools unless this schedule needs limits.',
               suffixIcon: Icon(Icons.arrow_drop_down_rounded),
             ),
             child: Text(
               _allowedTools.isEmpty
                   ? 'All tools'
                   : selected.take(4).join(', ') +
-                        (selected.length > 4 ? ' +${selected.length - 4} more' : ''),
+                        (selected.length > 4
+                            ? ' +${selected.length - 4} more'
+                            : ''),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyLarge,
@@ -538,7 +511,8 @@ class _ScheduleFormPanelState extends State<ScheduleFormPanel> {
   }
 
   Future<void> _showAllowedToolsDialog() async {
-    final tools = [...widget.state.tools]..sort((a, b) => a.name.compareTo(b.name));
+    final tools = [...widget.state.tools]
+      ..sort((a, b) => a.name.compareTo(b.name));
     final selected = {..._allowedTools};
     final searchController = TextEditingController();
     final result = await showDialog<Set<String>>(
@@ -580,7 +554,11 @@ class _ScheduleFormPanelState extends State<ScheduleFormPanel> {
                           title: Text(tool.name),
                           subtitle: tool.description.isEmpty
                               ? null
-                              : Text(tool.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              : Text(
+                                  tool.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                           onChanged: (value) => setDialogState(() {
                             if (value == true) {
                               selected.add(tool.name);
@@ -596,8 +574,14 @@ class _ScheduleFormPanelState extends State<ScheduleFormPanel> {
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-              AppButton(label: 'Apply', onPressed: () => Navigator.pop(context, selected)),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              AppButton(
+                label: 'Apply',
+                onPressed: () => Navigator.pop(context, selected),
+              ),
             ],
           );
         },
@@ -633,9 +617,9 @@ class _ScheduleFormPanelState extends State<ScheduleFormPanel> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width >= 900
+        final columns = width >= AppBreakpoints.medium
             ? 4
-            : width >= 520
+            : width >= AppBreakpoints.compact
             ? 2
             : 1;
         return Wrap(
@@ -768,7 +752,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+      child: AppGroupLabel(label),
     );
   }
 }

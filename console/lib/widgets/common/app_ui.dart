@@ -1,13 +1,38 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_dimens.dart';
+import '../../theme/app_theme.dart';
+
+// Layout tokens travel with the widget kit: every file that imports app_ui.dart
+// gets AppBreakpoints/AppSpacing/AppRadius/AppSizes without a second import.
+export '../../theme/app_dimens.dart';
+
 enum AppTone { neutral, primary, success, warning, danger }
 
-class AppBreakpoints {
-  const AppBreakpoints._();
+/// The three secondary-foreground levels.
+///
+/// Call sites used to pick from nine different alpha values (0.28 … 0.88) over
+/// `onSurface`, which dimmed light and dark by the same amount even though dark
+/// text needs less dimming to read as secondary. These derive from
+/// `onSurfaceVariant`, so each mode is tuned by the scheme.
+extension AppForegroundTones on ThemeData {
+  /// Secondary text: subtitles, descriptions, metadata, unselected controls.
+  Color get mutedForeground => colorScheme.onSurfaceVariant;
 
-  static const double compact = 640;
-  static const double medium = 900;
-  static const double wide = 1080;
+  /// Tertiary text: timestamps, counts, placeholder copy.
+  Color get subtleForeground =>
+      colorScheme.onSurfaceVariant.withValues(alpha: 0.72);
+
+  /// Decorative only: empty-state glyphs, inactive icons.
+  Color get faintForeground =>
+      colorScheme.onSurfaceVariant.withValues(alpha: 0.38);
+
+  /// Fill for anything currently selected — nav destinations, segments, chips,
+  /// selected list rows. Pair with [selectedForeground].
+  Color get selectedFill => colorScheme.primaryContainer;
+
+  /// Foreground on [selectedFill].
+  Color get selectedForeground => colorScheme.onPrimaryContainer;
 }
 
 class AppSurface extends StatelessWidget {
@@ -31,7 +56,7 @@ class AppSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final borderRadius = BorderRadius.circular(radius ?? 12);
+    final borderRadius = BorderRadius.circular(radius ?? AppRadius.md);
     return Container(
       margin: margin,
       decoration: BoxDecoration(
@@ -54,6 +79,8 @@ class AppSurface extends StatelessWidget {
   }
 }
 
+/// Page-level heading. Sits above a panel, never inside one — use
+/// [AppPanelHeader] for the title bar of a card.
 class AppSectionHeader extends StatelessWidget {
   const AppSectionHeader({
     super.key,
@@ -73,6 +100,7 @@ class AppSectionHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final copy = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           title,
@@ -80,7 +108,7 @@ class AppSectionHeader extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: compact
               ? theme.textTheme.titleLarge
-              : theme.textTheme.titleMedium,
+              : theme.textTheme.headlineSmall,
         ),
         if (subtitle?.isNotEmpty == true) ...[
           const SizedBox(height: 3),
@@ -89,7 +117,7 @@ class AppSectionHeader extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+              color: theme.mutedForeground,
             ),
           ),
         ],
@@ -104,7 +132,7 @@ class AppSectionHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               copy,
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Align(alignment: Alignment.centerLeft, child: actions!),
             ],
           );
@@ -113,9 +141,132 @@ class AppSectionHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: copy),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.md),
             actions!,
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Label above a group of fields or list rows — the fourth and smallest level
+/// of the title hierarchy (page → panel → row → group).
+class AppGroupLabel extends StatelessWidget {
+  const AppGroupLabel(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      label,
+      style: theme.textTheme.labelLarge?.copyWith(color: theme.mutedForeground),
+    );
+  }
+}
+
+/// Card chrome shared by every list/detail surface: header, optional toolbar,
+/// scrollable body and optional footer, with the dividers and padding in the
+/// same place each time.
+class AppPanel extends StatelessWidget {
+  const AppPanel({
+    super.key,
+    required this.body,
+    this.header,
+    this.toolbar,
+    this.footer,
+  });
+
+  final Widget body;
+  final Widget? header;
+  final Widget? toolbar;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null) ...[header!, const Divider(height: 1)],
+          ?toolbar,
+          Expanded(child: body),
+          if (footer != null) ...[const Divider(height: 1), footer!],
+        ],
+      ),
+    );
+  }
+}
+
+/// Title bar of an [AppPanel]: name, a one-line count/summary, and actions.
+class AppPanelHeader extends StatelessWidget {
+  const AppPanelHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < AppBreakpoints.compact;
+        final horizontal = compact ? AppSpacing.md : AppSpacing.lg;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            AppSpacing.sm,
+            actions.isEmpty ? horizontal : AppSpacing.sm,
+            AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (subtitle?.isNotEmpty == true) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (actions.isNotEmpty) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Row(mainAxisSize: MainAxisSize.min, children: actions),
+              ],
+            ],
+          ),
         );
       },
     );
@@ -140,17 +291,16 @@ class AppEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        // Always scrollable so a wrapping RefreshIndicator still responds to a
+        // pull when the empty state is shorter than the viewport.
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 54,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.22),
-            ),
-            const SizedBox(height: 12),
+            Icon(icon, size: 54, color: theme.faintForeground),
+            const SizedBox(height: AppSpacing.md),
             Text(
               title,
               textAlign: TextAlign.center,
@@ -162,11 +312,14 @@ class AppEmptyState extends StatelessWidget {
                 message!,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                  color: theme.mutedForeground,
                 ),
               ),
             ],
-            if (action != null) ...[const SizedBox(height: 14), action!],
+            if (action != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              action!,
+            ],
           ],
         ),
       ),
@@ -174,6 +327,7 @@ class AppEmptyState extends StatelessWidget {
   }
 }
 
+/// Filled status pill. Use for state words ("enabled", "Expired", "3 required").
 class AppPill extends StatelessWidget {
   const AppPill({
     super.key,
@@ -194,26 +348,24 @@ class AppPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = appToneColor(theme, tone);
-    final foreground = selected ? theme.colorScheme.onPrimary : color;
+    final foreground = selected ? theme.selectedForeground : color;
     final background = selected
-        ? theme.colorScheme.primary
+        ? theme.selectedFill
         : color.withValues(
             alpha: theme.brightness == Brightness.dark ? 0.18 : 0.10,
           );
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 10,
-        vertical: compact ? 4 : 6,
+        horizontal: compact ? AppSpacing.sm : 10,
+        vertical: compact ? AppSpacing.xs : 6,
       ),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppRadius.pillAll,
         border: Border.all(
           color: selected
               ? theme.colorScheme.primary
-              : color.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.36 : 0.28,
-                ),
+              : appToneBorderColor(theme, tone),
         ),
       ),
       child: Row(
@@ -231,6 +383,109 @@ class AppPill extends StatelessWidget {
               height: 1.2,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Outlined metadata chip: an icon plus a value, optionally tappable.
+///
+/// Replaces the four one-off chip implementations that previously lived in the
+/// tools page, the scheduler detail panel and the scheduler sort button.
+class AppInfoChip extends StatelessWidget {
+  const AppInfoChip({
+    super.key,
+    required this.label,
+    this.icon,
+    this.trailingIcon,
+    this.maxWidth,
+    this.mono = false,
+    this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final double? maxWidth;
+  final bool mono;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: AppRadius.pillAll,
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: theme.colorScheme.primary),
+            const SizedBox(width: 5),
+          ],
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxWidth ?? MediaQuery.sizeOf(context).width * 0.68,
+            ),
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: mono
+                  ? theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: AppTheme.codeFontFamily,
+                    )
+                  : theme.textTheme.bodySmall,
+            ),
+          ),
+          if (trailingIcon != null) ...[
+            const SizedBox(width: 2),
+            Icon(trailingIcon, size: 16, color: theme.mutedForeground),
+          ],
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      borderRadius: AppRadius.pillAll,
+      child: content,
+    );
+  }
+}
+
+/// `label: value` metadata line. Shared by the scheduler list and detail views.
+class AppMetaText extends StatelessWidget {
+  const AppMetaText({super.key, required this.value, this.label});
+
+  final String value;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.mutedForeground,
+    );
+    if (label == null) {
+      return Text(value, style: style, overflow: TextOverflow.ellipsis);
+    }
+    return RichText(
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: style,
+        children: [
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          TextSpan(text: value),
         ],
       ),
     );
@@ -260,18 +515,14 @@ class AppChoiceChip extends StatelessWidget {
       onSelected: (_) => onSelected(),
       mouseCursor: SystemMouseCursors.click,
       visualDensity: VisualDensity.compact,
-      selectedColor: theme.colorScheme.primary,
+      selectedColor: theme.selectedFill,
       backgroundColor: theme.colorScheme.surface,
       side: BorderSide(
-        color: selected
-            ? theme.colorScheme.primary
-            : theme.colorScheme.outlineVariant,
+        color: selected ? theme.colorScheme.primary : theme.colorScheme.outline,
       ),
       labelStyle: theme.textTheme.labelMedium?.copyWith(
-        color: selected
-            ? theme.colorScheme.onPrimary
-            : theme.colorScheme.onSurface,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        color: selected ? theme.selectedForeground : theme.mutedForeground,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       ),
       label: Row(
         mainAxisSize: MainAxisSize.min,
@@ -283,16 +534,16 @@ class AppChoiceChip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
                 color: selected
-                    ? theme.colorScheme.onPrimary.withValues(alpha: 0.18)
+                    ? theme.selectedForeground.withValues(alpha: 0.14)
                     : theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: AppRadius.pillAll,
               ),
               child: Text(
                 '$count',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: selected
-                      ? theme.colorScheme.onPrimary
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.68),
+                      ? theme.selectedForeground
+                      : theme.mutedForeground,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -325,20 +576,84 @@ class AppFilterChip extends StatelessWidget {
       onSelected: onSelected,
       mouseCursor: SystemMouseCursors.click,
       visualDensity: VisualDensity.compact,
-      selectedColor: theme.colorScheme.primary,
+      selectedColor: theme.selectedFill,
       backgroundColor: theme.colorScheme.surface,
       side: BorderSide(
-        color: selected
-            ? theme.colorScheme.primary
-            : theme.colorScheme.outlineVariant,
+        color: selected ? theme.colorScheme.primary : theme.colorScheme.outline,
       ),
       labelStyle: theme.textTheme.labelMedium?.copyWith(
-        color: selected
-            ? theme.colorScheme.onPrimary
-            : theme.colorScheme.onSurface,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        color: selected ? theme.selectedForeground : theme.mutedForeground,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       ),
       label: Text(label),
+    );
+  }
+}
+
+class AppFilterOption<T> {
+  const AppFilterOption({required this.value, required this.label, this.count});
+
+  final T value;
+  final String label;
+  final int? count;
+}
+
+/// Mutually exclusive filter that renders as a [SegmentedButton] when there is
+/// room and degrades to wrapped chips when there isn't. The tools catalog and
+/// the schedule list previously each hand-rolled this.
+class AppSegmentedFilter<T> extends StatelessWidget {
+  const AppSegmentedFilter({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    this.chipThreshold = AppBreakpoints.compact,
+  });
+
+  final List<AppFilterOption<T>> options;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  /// Below this width the control switches from segments to chips.
+  final double chipThreshold;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useChips =
+            constraints.hasBoundedWidth && constraints.maxWidth < chipThreshold;
+        if (useChips) {
+          return Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final option in options)
+                AppChoiceChip(
+                  label: option.label,
+                  count: option.count,
+                  selected: option.value == selected,
+                  onSelected: () => onSelected(option.value),
+                ),
+            ],
+          );
+        }
+        return SegmentedButton<T>(
+          segments: [
+            for (final option in options)
+              ButtonSegment<T>(
+                value: option.value,
+                label: Text(
+                  option.count == null
+                      ? option.label
+                      : '${option.label} (${option.count})',
+                ),
+              ),
+          ],
+          selected: {selected},
+          onSelectionChanged: (value) => onSelected(value.first),
+        );
+      },
     );
   }
 }
@@ -352,6 +667,7 @@ class AppSearchField extends StatelessWidget {
     this.onChanged,
     this.style,
     this.autofocus = false,
+    this.dense = false,
   });
 
   final TextEditingController controller;
@@ -359,6 +675,9 @@ class AppSearchField extends StatelessWidget {
   final VoidCallback? onChanged;
   final TextStyle? style;
   final bool autofocus;
+
+  /// Tightens the field for use inside a card toolbar.
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -369,10 +688,14 @@ class AppSearchField extends StatelessWidget {
           controller: controller,
           autofocus: autofocus,
           style: style,
+          textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             isDense: true,
             hintText: hint,
-            prefixIcon: const Icon(Icons.search_rounded),
+            contentPadding: dense
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+                : null,
+            prefixIcon: Icon(Icons.search_rounded, size: dense ? 18 : null),
             suffixIcon: value.text.isEmpty
                 ? null
                 : IconButton(
@@ -389,6 +712,90 @@ class AppSearchField extends StatelessWidget {
           onChanged: (_) => onChanged?.call(),
         );
       },
+    );
+  }
+}
+
+enum AppIconButtonVariant { plain, tonal }
+
+/// Icon button with a consistent touch target.
+///
+/// Material's bare [IconButton] shrinks below 48dp inside dense toolbars, which
+/// made several controls hard to hit on a phone. This keeps the visual density
+/// but guarantees the tap area.
+class AppIconButton extends StatelessWidget {
+  const AppIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.variant = AppIconButtonVariant.plain,
+    this.loading = false,
+    this.color,
+    this.iconSize,
+    this.badgeCount,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final AppIconButtonVariant variant;
+  final bool loading;
+  final Color? color;
+  final double? iconSize;
+
+  /// Shows a count badge over the icon; hidden when null or zero.
+  final int? badgeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = AppBreakpoints.isTouchLayout(context)
+        ? AppSizes.touchTarget
+        : AppSizes.denseTarget;
+    Widget child = loading
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(icon);
+    if ((badgeCount ?? 0) > 0) {
+      child = Badge(label: Text('$badgeCount'), child: child);
+    }
+    final effectiveOnPressed = loading ? null : onPressed;
+    final constraints = BoxConstraints(minWidth: target, minHeight: target);
+
+    if (variant == AppIconButtonVariant.tonal) {
+      final theme = Theme.of(context);
+      return IconButton.filledTonal(
+        tooltip: tooltip,
+        onPressed: effectiveOnPressed,
+        mouseCursor: SystemMouseCursors.click,
+        iconSize: iconSize,
+        constraints: constraints,
+        // M3's tonal default is secondaryContainer, which reads as a heavy
+        // slate slug next to the violet nav indicator. Use the same brand
+        // tint the selection language uses.
+        style: IconButton.styleFrom(
+          backgroundColor: theme.selectedFill,
+          foregroundColor: theme.selectedForeground,
+          disabledBackgroundColor: theme.colorScheme.onSurface.withValues(
+            alpha: 0.08,
+          ),
+          disabledForegroundColor: theme.colorScheme.onSurface.withValues(
+            alpha: 0.38,
+          ),
+        ),
+        icon: child,
+      );
+    }
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: effectiveOnPressed,
+      mouseCursor: SystemMouseCursors.click,
+      color: color,
+      iconSize: iconSize,
+      constraints: constraints,
+      icon: child,
     );
   }
 }
@@ -410,25 +817,12 @@ class AppRefreshButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = loading
-        ? const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : const Icon(Icons.refresh_rounded);
-    if (filled) {
-      return IconButton.filledTonal(
-        tooltip: tooltip,
-        mouseCursor: SystemMouseCursors.click,
-        onPressed: loading ? null : onRefresh,
-        icon: icon,
-      );
-    }
-    return IconButton(
+    return AppIconButton(
+      icon: Icons.refresh_rounded,
       tooltip: tooltip,
-      mouseCursor: SystemMouseCursors.click,
-      onPressed: loading ? null : onRefresh,
-      icon: icon,
+      loading: loading,
+      onPressed: onRefresh,
+      variant: filled ? AppIconButtonVariant.tonal : AppIconButtonVariant.plain,
     );
   }
 }
@@ -454,14 +848,14 @@ class AppNotice extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: appToneFill(theme, tone),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppRadius.mdAll,
         border: Border.all(color: color.withValues(alpha: 0.30)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon ?? _toneIcon(tone), size: 17, color: color),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               message,
@@ -514,7 +908,9 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final effectiveOnPressed = loading ? null : onPressed;
-    final effectiveIcon = loading ? _spinner : (icon != null ? Icon(icon) : null);
+    final effectiveIcon = loading
+        ? _spinner
+        : (icon != null ? Icon(icon) : null);
 
     final style = destructive
         ? FilledButton.styleFrom(
@@ -539,10 +935,145 @@ class AppButton extends StatelessWidget {
   }
 }
 
+/// Dialog shell that adapts to the window.
+///
+/// On phones it fills the screen — the previous fixed `SizedBox(width: 520)`
+/// bodies were wider than a 360dp device and left no room once the keyboard
+/// opened. On wider windows it is a centred, width-capped card.
+class AppFormDialog extends StatelessWidget {
+  const AppFormDialog({
+    super.key,
+    required this.title,
+    required this.child,
+    this.subtitle,
+    this.icon,
+    this.actions = const [],
+    this.maxWidth = 520,
+    this.maxHeight = 640,
+    this.scrollable = true,
+    this.bodyPadding = const EdgeInsets.fromLTRB(
+      AppSpacing.xl,
+      AppSpacing.lg,
+      AppSpacing.xl,
+      AppSpacing.lg,
+    ),
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Widget child;
+  final List<Widget> actions;
+  final double maxWidth;
+  final double maxHeight;
+
+  /// Wraps [child] in a scroll view. Turn off when the body scrolls itself
+  /// (a `ListView`, a markdown preview pane, …).
+  final bool scrollable;
+  final EdgeInsetsGeometry bodyPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fullScreen = AppBreakpoints.isCompactWindow(context);
+
+    final body = scrollable
+        ? SingleChildScrollView(padding: bodyPadding, child: child)
+        : Padding(padding: bodyPadding, child: child);
+
+    return Dialog(
+      insetPadding: fullScreen
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: AppSpacing.xl),
+      shape: fullScreen
+          ? const RoundedRectangleBorder()
+          : RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: fullScreen ? double.infinity : maxWidth,
+          maxHeight: fullScreen ? double.infinity : maxHeight,
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: fullScreen ? MainAxisSize.max : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xl,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                ),
+                child: Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon),
+                      const SizedBox(width: AppSpacing.md),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(title, style: theme.textTheme.titleMedium),
+                          if (subtitle?.isNotEmpty == true)
+                            Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.mutedForeground,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    AppIconButton(
+                      icon: Icons.close_rounded,
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(child: body),
+              if (actions.isNotEmpty) ...[
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                  ),
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    spacing: AppSpacing.sm,
+                    overflowSpacing: AppSpacing.sm,
+                    children: actions,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // Shows a SnackBar with a plain text message.
 void showSnackBar(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
+
+const _monthNames = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
 
 // Returns a human-readable relative time string for [date], supporting both
 // past ("3h ago") and future ("in 5m") values. Returns null for null input.
@@ -562,12 +1093,32 @@ String? appRelativeTime(DateTime? date) {
   if (isFuture) return 'in ${days}d';
   if (days == 1) return 'yesterday';
   if (days < 7) return '${days}d ago';
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
   final local = date.toLocal();
-  return '${months[local.month - 1]} ${local.day}';
+  return '${_monthNames[local.month - 1]} ${local.day}';
+}
+
+/// "Jan 5, 2026" in local time. [placeholder] is returned for null input.
+String appFormatDate(DateTime? date, {String placeholder = '—'}) {
+  if (date == null) return placeholder;
+  final local = date.toLocal();
+  return '${_monthNames[local.month - 1]} ${local.day}, ${local.year}';
+}
+
+/// "Jan 5, 2026 14:30" in local time. Replaces the raw `DateTime.toString()`
+/// output ("2026-01-05 14:30:00.000") that used to leak into the UI.
+String appFormatDateTime(DateTime? date, {String placeholder = '—'}) {
+  if (date == null) return placeholder;
+  final local = date.toLocal();
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '${appFormatDate(local)} $hour:$minute';
+}
+
+/// Formats an ISO-8601 string, falling back to the raw value if unparseable.
+String appFormatIsoDate(String? iso, {String placeholder = '—'}) {
+  if (iso == null || iso.isEmpty) return placeholder;
+  final parsed = DateTime.tryParse(iso);
+  return parsed == null ? iso : appFormatDate(parsed);
 }
 
 Future<bool> showConfirmDialog(
@@ -612,7 +1163,7 @@ Color appToneColor(ThemeData theme, AppTone tone) {
           ? const Color(0xFFFCD34D)
           : const Color(0xFFB45309),
     AppTone.danger => theme.colorScheme.error,
-    AppTone.neutral => theme.colorScheme.onSurface.withValues(alpha: 0.66),
+    AppTone.neutral => theme.mutedForeground,
   };
 }
 
@@ -623,7 +1174,8 @@ Color appToneFill(ThemeData theme, AppTone tone) {
 }
 
 Color appToneBorderColor(ThemeData theme, AppTone tone) {
-  return appToneColor(theme, tone).withValues(
-    alpha: theme.brightness == Brightness.dark ? 0.34 : 0.22,
-  );
+  return appToneColor(
+    theme,
+    tone,
+  ).withValues(alpha: theme.brightness == Brightness.dark ? 0.34 : 0.22);
 }

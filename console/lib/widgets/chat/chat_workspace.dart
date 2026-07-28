@@ -41,9 +41,14 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final theme = Theme.of(context);
+    final touch = AppBreakpoints.isTouchLayout(context);
+    // Composer buttons overlay the field, so they need an explicit size; 34dp
+    // was well under the 48dp Android touch target.
+    final composerButton = touch ? 44.0 : 34.0;
     final inputLines = _inputLines(MediaQuery.sizeOf(context));
     final lineHeight = (theme.textTheme.bodyLarge?.fontSize ?? 16) * 1.45;
-    final inputMinHeight = (lineHeight * inputLines) + 58;
+    final composerFooter = composerButton + 24;
+    final inputMinHeight = (lineHeight * inputLines) + composerFooter;
     final canUpload = state.me?.permissions.upload ?? false;
     final canCompact =
         state.chatMode == 'chat' &&
@@ -154,7 +159,12 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             spellCheckConfiguration:
                                 const SpellCheckConfiguration.disabled(),
                             keyboardType: TextInputType.multiline,
-                            textInputAction: TextInputAction.send,
+                            // A multiline soft keyboard shows a newline key, so
+                            // asking for a "send" action would be a lie; the
+                            // send button next to the field is the affordance.
+                            textInputAction: touch
+                                ? TextInputAction.newline
+                                : TextInputAction.send,
                             onSubmitted: state.sending || _uploading
                                 ? null
                                 : _send,
@@ -163,18 +173,20 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                               contentPadding: EdgeInsets.fromLTRB(
                                 14,
                                 12,
-                                canCompact ? 94 : 52,
-                                58,
+                                canCompact
+                                    ? composerButton * 2 + 26
+                                    : composerButton + 18,
+                                composerFooter,
                               ),
                             ),
                           ),
                         ),
                         if (canUpload)
                           Positioned(
-                            left: 8,
-                            bottom: 8,
+                            left: AppSpacing.sm,
+                            bottom: AppSpacing.sm,
                             child: SizedBox.square(
-                              dimension: 34,
+                              dimension: composerButton,
                               child: IconButton(
                                 tooltip: _uploading
                                     ? 'Uploading...'
@@ -182,7 +194,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                 onPressed: state.sending || _uploading
                                     ? null
                                     : _pickFiles,
-                                iconSize: 18,
+                                iconSize: 20,
                                 padding: EdgeInsets.zero,
                                 icon: _uploading
                                     ? const SizedBox.square(
@@ -196,20 +208,20 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                             ),
                           ),
                         Positioned(
-                          right: 8,
-                          bottom: 8,
+                          right: AppSpacing.sm,
+                          bottom: AppSpacing.sm,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (canCompact) ...[
                                 SizedBox.square(
-                                  dimension: 34,
+                                  dimension: composerButton,
                                   child: IconButton.filledTonal(
                                     tooltip: 'Compact conversation',
                                     onPressed: state.compacting
                                         ? null
                                         : () => _openCompactDialog(context),
-                                    iconSize: 18,
+                                    iconSize: 20,
                                     padding: EdgeInsets.zero,
                                     icon: state.compacting
                                         ? const SizedBox.square(
@@ -221,10 +233,10 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                         : const Icon(Icons.compress_rounded),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: AppSpacing.sm),
                               ],
                               SizedBox.square(
-                                dimension: 34,
+                                dimension: composerButton,
                                 child: Tooltip(
                                   message: state.sending
                                       ? 'Stop processing'
@@ -244,18 +256,15 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
                                           ? theme.colorScheme.onError
                                           : null,
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius: AppRadius.mdAll,
                                       ),
                                     ),
-                                    child: state.sending
-                                        ? const Icon(
-                                            Icons.stop_rounded,
-                                            size: 18,
-                                          )
-                                        : const Icon(
-                                            Icons.send_rounded,
-                                            size: 18,
-                                          ),
+                                    child: Icon(
+                                      state.sending
+                                          ? Icons.stop_rounded
+                                          : Icons.send_rounded,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -420,44 +429,9 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     final shouldCompact = await showDialog<bool>(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: const Text('Compact conversation'),
-          content: SizedBox(
-            width: 520,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: promptController,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  minLines: 4,
-                  maxLines: 8,
-                  decoration: const InputDecoration(labelText: 'Prompt'),
-                ),
-                const SizedBox(height: 12),
-                SearchSelectField<String>(
-                  label: 'Model',
-                  width: double.infinity,
-                  value: selectedModel,
-                  enabled: widget.state.modelData.models.isNotEmpty,
-                  emptyText: 'No models',
-                  options: [
-                    for (final model in widget.state.modelData.models)
-                      SearchSelectOption(
-                        value: model.id,
-                        label: model.label,
-                        subtitle: [
-                          if (model.provider?.isNotEmpty == true)
-                            model.provider!,
-                          model.id,
-                        ].join(' · '),
-                      ),
-                  ],
-                  onChanged: (value) => selectedModel = value,
-                ),
-              ],
-            ),
-          ),
+        return AppFormDialog(
+          title: 'Compact conversation',
+          icon: Icons.compress_rounded,
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
@@ -469,6 +443,38 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               onPressed: () => Navigator.of(context).pop(true),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: promptController,
+                style: Theme.of(context).textTheme.bodyLarge,
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(labelText: 'Prompt'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SearchSelectField<String>(
+                label: 'Model',
+                width: double.infinity,
+                value: selectedModel,
+                enabled: widget.state.modelData.models.isNotEmpty,
+                emptyText: 'No models',
+                options: [
+                  for (final model in widget.state.modelData.models)
+                    SearchSelectOption(
+                      value: model.id,
+                      label: model.label,
+                      subtitle: [
+                        if (model.provider?.isNotEmpty == true) model.provider!,
+                        model.id,
+                      ].join(' · '),
+                    ),
+                ],
+                onChanged: (value) => selectedModel = value,
+              ),
+            ],
+          ),
         );
       },
     );
@@ -504,7 +510,10 @@ class _ChatToolbar extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 760) {
+        // The expanded toolbar needs room for three pickers plus three
+        // buttons; below `expanded` it collapses to a summary row + sheet.
+        if (AppBreakpoints.classify(constraints.maxWidth).index <
+            AppWidthClass.expanded.index) {
           return _CompactChatToolbar(
             state: state,
             leading: leading,
@@ -550,10 +559,11 @@ class _ExpandedChatToolbar extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ?leading,
-          IconButton.filledTonal(
+          AppIconButton(
+            icon: Icons.add_rounded,
             tooltip: 'New chat',
+            variant: AppIconButtonVariant.tonal,
             onPressed: state.startNewConversation,
-            icon: const Icon(Icons.add_rounded),
           ),
           SegmentedButton<String>(
             segments: const [
@@ -638,11 +648,12 @@ class _ExpandedChatToolbar extends StatelessWidget {
             ],
             onChanged: state.selectModel,
           ),
-          const SizedBox(width: 4),
-          IconButton.filledTonal(
+          const SizedBox(width: AppSpacing.xs),
+          AppIconButton(
+            icon: Icons.manage_search_rounded,
             tooltip: 'Discover models',
+            variant: AppIconButtonVariant.tonal,
             onPressed: () => state.refreshModels(discover: true),
-            icon: const Icon(Icons.manage_search_rounded),
           ),
         ],
       ),
@@ -683,32 +694,35 @@ class _CompactChatToolbar extends StatelessWidget {
         : 'System prompt';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: 6,
+      ),
       child: Row(
         children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 6)],
-          IconButton.filledTonal(
+          ?leading,
+          AppIconButton(
+            icon: Icons.add_rounded,
             tooltip: 'New chat',
-            visualDensity: VisualDensity.compact,
+            variant: AppIconButtonVariant.tonal,
             onPressed: state.startNewConversation,
-            icon: const Icon(Icons.add_rounded),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppRadius.mdAll,
               mouseCursor: SystemMouseCursors.click,
               onTap: () => _openSettingsSheet(context),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 8,
+                  vertical: AppSpacing.sm,
                 ),
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerHighest.withValues(
                     alpha: 0.72,
                   ),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppRadius.mdAll,
                   border: Border.all(color: theme.colorScheme.outlineVariant),
                 ),
                 child: Row(
@@ -737,9 +751,7 @@ class _CompactChatToolbar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.62,
-                              ),
+                              color: theme.mutedForeground,
                             ),
                           ),
                         ],
@@ -749,21 +761,19 @@ class _CompactChatToolbar extends StatelessWidget {
                     Icon(
                       Icons.tune_rounded,
                       size: 18,
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.62,
-                      ),
+                      color: theme.mutedForeground,
                     ),
                   ],
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          IconButton.filledTonal(
+          const SizedBox(width: AppSpacing.xs),
+          AppIconButton(
+            icon: Icons.manage_search_rounded,
             tooltip: 'Discover models',
-            visualDensity: VisualDensity.compact,
+            variant: AppIconButtonVariant.tonal,
             onPressed: () => state.refreshModels(discover: true),
-            icon: const Icon(Icons.manage_search_rounded),
           ),
         ],
       ),
@@ -797,14 +807,14 @@ class _CompactChatToolbar extends StatelessWidget {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const Spacer(),
-                        IconButton(
+                        AppIconButton(
+                          icon: Icons.close_rounded,
                           tooltip: 'Close',
                           onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     SegmentedButton<String>(
                       segments: const [
                         ButtonSegment(
@@ -943,7 +953,7 @@ class _ConversationLoadingState extends StatelessWidget {
           Text(
             'Loading conversation...',
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+              color: theme.mutedForeground,
             ),
           ),
         ],
@@ -994,7 +1004,7 @@ class _EmptyChat extends StatelessWidget {
               Text(
                 'Promptd · AI Assistant',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                  color: theme.mutedForeground,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -1007,7 +1017,7 @@ class _EmptyChat extends StatelessWidget {
                       : 'Start with a prompt below or type your own request. Ask for debugging, code changes, summaries, or planning help.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.68),
+                    color: theme.mutedForeground,
                     height: 1.45,
                   ),
                 ),

@@ -11,6 +11,7 @@ class AdminCard extends StatelessWidget {
     required this.children,
     this.filter,
     this.emptyMessage = 'No records',
+    this.expand = false,
   });
 
   final String title;
@@ -20,50 +21,48 @@ class AdminCard extends StatelessWidget {
   final Widget? filter;
   final String emptyMessage;
 
+  /// Fill the available height with an internally scrolling list.
+  ///
+  /// Only safe when the card has a bounded height (the side-by-side desktop
+  /// layout). On phones the cards stack inside one page-level scroll view, so
+  /// this stays false — a scrollable inside a scrollable fights the gesture
+  /// recognizer and makes the rows nearly unusable on touch.
+  final bool expand;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final rows = children.isEmpty
+        ? _EmptyRows(message: emptyMessage)
+        : expand
+        ? ListView(padding: EdgeInsets.zero, children: children)
+        : Column(mainAxisSize: MainAxisSize.min, children: children);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AppSurface(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
           children: [
             Row(
               children: [
                 Icon(icon),
                 const SizedBox(width: 10),
-                Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
                 action,
               ],
             ),
-            if (filter != null) ...[
-              const SizedBox(height: 10),
-              filter!,
-            ],
-            const SizedBox(height: 8),
-            if (children.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  emptyMessage,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 380),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: children,
-                  ),
-                ),
-              ),
+            if (filter != null) ...[const SizedBox(height: 10), filter!],
+            const SizedBox(height: AppSpacing.sm),
+            if (expand) Expanded(child: rows) else rows,
           ],
         ),
       ),
@@ -71,57 +70,147 @@ class AdminCard extends StatelessWidget {
   }
 }
 
-class AdminFilterField extends StatelessWidget {
-  const AdminFilterField({
-    super.key,
-    required this.controller,
-    required this.hint,
-    required this.active,
-    required this.onChanged,
-    required this.onClear,
-  });
+class _EmptyRows extends StatelessWidget {
+  const _EmptyRows({required this.message});
 
-  final TextEditingController controller;
-  final String hint;
-  final bool active;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        hintText: hint,
-        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-        suffixIcon: active
-            ? IconButton(
-                mouseCursor: SystemMouseCursors.click,
-                icon: const Icon(Icons.clear_rounded, size: 16),
-                onPressed: onClear,
-              )
-            : null,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      child: Text(
+        message,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.subtleForeground,
+        ),
       ),
     );
   }
 }
 
+/// Filter field for an [AdminCard]. Thin wrapper over [AppSearchField] so the
+/// admin cards search exactly like the tools and scheduler panels.
+class AdminFilterField extends StatelessWidget {
+  const AdminFilterField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSearchField(
+      controller: controller,
+      hint: hint,
+      dense: true,
+      onChanged: () => onChanged(controller.text),
+    );
+  }
+}
+
+/// Retained as a name the admin dialogs already use; [AppGroupLabel] owns the
+/// styling so form sections match the rest of the console.
 class AdminFormSectionLabel extends StatelessWidget {
   const AdminFormSectionLabel(this.label, {super.key});
 
   final String label;
 
   @override
+  Widget build(BuildContext context) => AppGroupLabel(label);
+}
+
+/// Row layout shared by the users / roles / prompts lists.
+///
+/// A plain `ListTile` with a `trailing: Wrap(...)` of three icon buttons
+/// squeezed the title to a few characters on a phone; this moves the actions
+/// onto their own line when the card is narrow.
+class AdminListRow extends StatelessWidget {
+  const AdminListRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.actions,
+    this.badges = const [],
+  });
+
+  final String title;
+  final String subtitle;
+  final List<Widget> actions;
+  final List<Widget> badges;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Text(
-      label,
-      style: theme.textTheme.labelLarge?.copyWith(
-        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stack =
+            AppBreakpoints.classify(constraints.maxWidth) ==
+            AppWidthClass.compact;
+        final copy = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.mutedForeground,
+                ),
+              ),
+            ],
+            if (badges.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: badges,
+              ),
+            ],
+          ],
+        );
+        final actionRow = Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: actions,
+        );
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: stack
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    copy,
+                    Align(alignment: Alignment.centerRight, child: actionRow),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: copy),
+                    const SizedBox(width: AppSpacing.sm),
+                    actionRow,
+                  ],
+                ),
+        );
+      },
     );
   }
 }

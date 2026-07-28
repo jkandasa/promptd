@@ -45,6 +45,8 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    final compact = AppBreakpoints.isCompactWindow(context);
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -52,12 +54,16 @@ class _LoginPageState extends State<LoginPage> {
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.all(
+                    compact ? AppSpacing.lg : AppSpacing.xl,
+                  ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 440),
                     child: Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: EdgeInsets.all(
+                          compact ? AppSpacing.lg : AppSpacing.xl,
+                        ),
                         child: Form(
                           key: _formKey,
                           child: Column(
@@ -68,15 +74,15 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: 20),
                               Text(
                                 'Sign in',
-                                style: theme.textTheme.headlineMedium,
+                                style: compact
+                                    ? theme.textTheme.headlineSmall
+                                    : theme.textTheme.headlineMedium,
                               ),
                               const SizedBox(height: 6),
                               Text(
                                 'Connect to your Promptd server.',
                                 style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurface.withValues(
-                                    alpha: 0.68,
-                                  ),
+                                  color: theme.mutedForeground,
                                 ),
                               ),
                               const SizedBox(height: 24),
@@ -172,7 +178,10 @@ class _LoginPageState extends State<LoginPage> {
             ),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: compact ? AppSpacing.xs : AppSpacing.sm,
+              ),
               decoration: BoxDecoration(
                 border: Border(
                   top: BorderSide(color: theme.colorScheme.outlineVariant),
@@ -181,9 +190,11 @@ class _LoginPageState extends State<LoginPage> {
               child: Text(
                 'AI can make mistakes. Verify important information.',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
-                ),
+                style:
+                    (compact
+                            ? theme.textTheme.labelSmall
+                            : theme.textTheme.bodySmall)
+                        ?.copyWith(color: theme.mutedForeground),
               ),
             ),
           ],

@@ -2,8 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-
+import '../common/app_markdown.dart';
 import '../common/app_ui.dart';
 
 part 'trace_content_block.dart';
@@ -188,7 +187,7 @@ class _MarkdownToggle extends StatelessWidget {
           size: 16,
           color: enabled
               ? theme.colorScheme.onPrimary
-              : theme.colorScheme.onSurface.withValues(alpha: 0.72),
+              : theme.mutedForeground,
         ),
         label: const Text('Markdown'),
         selected: enabled,
@@ -374,7 +373,7 @@ class _TraceSectionState extends State<_TraceSection> {
                       ? Icons.keyboard_arrow_down_rounded
                       : Icons.keyboard_arrow_right_rounded,
                   size: 19,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                  color: theme.mutedForeground,
                 ),
                 const SizedBox(width: 4),
                 Expanded(
@@ -392,7 +391,7 @@ class _TraceSectionState extends State<_TraceSection> {
                   Text(
                     widget.trailing!,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+                      color: theme.mutedForeground,
                       fontSize: 11,
                     ),
                   ),
@@ -470,7 +469,7 @@ class _TraceMessageCard extends StatelessWidget {
                       Text(
                         'id:$toolCallId',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                          color: theme.mutedForeground,
                         ),
                       ),
                   ],
@@ -553,7 +552,7 @@ class _ToolCallCard extends StatelessWidget {
                     'id:${call['id'] ?? ''}',
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                      color: theme.mutedForeground,
                       fontSize: 10,
                     ),
                   ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../state/promptd_app_state.dart';
 import '../widgets/chat/chat_workspace.dart';
 import '../widgets/chat/conversation_panel.dart';
+import '../widgets/common/app_ui.dart';
 
 class ChatConsolePage extends StatefulWidget {
   const ChatConsolePage({super.key, required this.state});
@@ -20,7 +21,9 @@ class _ChatConsolePageState extends State<ChatConsolePage> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 1100;
+        // Only split the view once the conversation list and the workspace can
+        // both breathe; below that the list moves into a bottom sheet.
+        final wide = constraints.maxWidth >= AppBreakpoints.splitView;
 
         if (wide) {
           final historyWidth = _historyWidth.clamp(
@@ -52,10 +55,11 @@ class _ChatConsolePageState extends State<ChatConsolePage> {
         return ChatWorkspace(
           state: widget.state,
           leading: Builder(
-            builder: (context) => IconButton.filledTonal(
+            builder: (context) => AppIconButton(
+              icon: Icons.history_rounded,
               tooltip: 'Conversation history',
+              variant: AppIconButtonVariant.tonal,
               onPressed: () => _showHistory(context),
-              icon: const Icon(Icons.history_rounded),
             ),
           ),
         );
@@ -68,10 +72,16 @@ class _ChatConsolePageState extends State<ChatConsolePage> {
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (context) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.72,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
           child: ConversationPanel(
             state: widget.state,
             onSelected: () => Navigator.of(context).pop(),

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/promptd_models.dart';
-import '../../theme/app_theme.dart';
+import '../common/app_markdown.dart';
 import '../common/app_ui.dart';
 import 'message_attachments.dart';
 import 'trace_details_dialog.dart';
@@ -211,42 +210,11 @@ class _MessageBubbleState extends State<MessageBubble> {
           )
         else if (message.role == 'assistant')
           RepaintBoundary(
-            child: MarkdownBody(
+            child: AppMarkdown(
               data: displayContent,
-              // Render each block as a SelectableText so multi-line and
-              // multi-paragraph selection works reliably. flutter_markdown lays
-              // inline spans out in a Wrap, which an ancestor SelectionArea
-              // cannot extend a selection across line-by-line.
-              selectable: true,
+              baseStyle: theme.textTheme.bodyLarge,
+              foreground: foreground,
               onTapLink: (text, href, title) => _openLink(href),
-              styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                a: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.primary,
-                  decoration: TextDecoration.underline,
-                  height: 1.55,
-                ),
-                p: theme.textTheme.bodyLarge?.copyWith(
-                  color: foreground,
-                  height: 1.55,
-                ),
-                code: theme.textTheme.bodyMedium?.copyWith(
-                  fontFamily: AppTheme.codeFontFamily,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                ),
-                codeblockDecoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: theme.colorScheme.outlineVariant),
-                ),
-                blockquoteDecoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: theme.colorScheme.primary,
-                      width: 3,
-                    ),
-                  ),
-                ),
-              ),
             ),
           )
         else
@@ -457,34 +425,30 @@ class _MessageActions extends StatelessWidget {
     return Wrap(
       spacing: 2,
       children: [
-        IconButton(
+        AppIconButton(
+          icon: Icons.copy_rounded,
           tooltip: 'Copy message',
           iconSize: 18,
-          visualDensity: VisualDensity.compact,
           onPressed: message.pending ? null : onCopy,
-          icon: const Icon(Icons.copy_rounded),
         ),
         if (onEdit != null)
-          IconButton(
+          AppIconButton(
+            icon: Icons.edit_outlined,
             tooltip: 'Edit message',
             iconSize: 18,
-            visualDensity: VisualDensity.compact,
             onPressed: message.pending ? null : onEdit,
-            icon: const Icon(Icons.edit_outlined),
           ),
-        IconButton(
+        AppIconButton(
+          icon: Icons.delete_outline_rounded,
           tooltip: 'Delete message',
           iconSize: 18,
-          visualDensity: VisualDensity.compact,
           color: theme.colorScheme.error.withValues(alpha: 0.72),
           onPressed: message.pending ? null : onDelete,
-          icon: const Icon(Icons.delete_outline_rounded),
         ),
       ],
     );
   }
 }
-
 
 class _MessageMeta extends StatelessWidget {
   const _MessageMeta({required this.message});
@@ -504,7 +468,7 @@ class _MessageMeta extends StatelessWidget {
           child: Text(
             _formatTime(message.sentAt),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+              color: theme.mutedForeground,
             ),
           ),
         ),
@@ -516,7 +480,7 @@ class _MessageMeta extends StatelessWidget {
               message.model,
             ].where((item) => item?.isNotEmpty == true).join(' · '),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+              color: theme.mutedForeground,
             ),
           ),
         if (message.timeTakenMs != null)
@@ -525,7 +489,7 @@ class _MessageMeta extends StatelessWidget {
                 ? '${message.timeTakenMs}ms'
                 : '${(message.timeTakenMs! / 1000).toStringAsFixed(1)}s',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+              color: theme.mutedForeground,
             ),
           ),
         if (message.llmCalls != null)
@@ -542,7 +506,7 @@ class _MessageMeta extends StatelessWidget {
           Text(
             '${message.toolCalls} tool call${message.toolCalls == 1 ? '' : 's'}',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+              color: theme.mutedForeground,
             ),
           ),
         if (message.trace.isNotEmpty) _TokenSummary(trace: message.trace),
@@ -598,9 +562,7 @@ class _TokenSummary extends StatelessWidget {
       if (reasoning > 0) '$reasoning reasoning',
       if (cached > 0) '$cached cached',
     ].join(', ');
-    final color = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.58);
+    final color = Theme.of(context).mutedForeground;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/promptd_models.dart';
 import '../state/promptd_app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common/app_ui.dart';
 
 enum _ToolSortColumn { name, parameters, required, inbuilt }
@@ -51,47 +52,45 @@ class _ToolsConsolePageState extends State<ToolsConsolePage> {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final isSmall = width < 768;
-        final isNarrow = width < 900;
+        final widthClass = AppBreakpoints.classify(width);
+        final isSmall = widthClass == AppWidthClass.compact;
+        final stacked = widthClass.index <= AppWidthClass.medium.index;
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _ToolsTopBar(compact: isSmall),
-            const SizedBox(height: 16),
-            Expanded(
-              child: AppSurface(
-                margin: EdgeInsets.all(isSmall ? 12 : 18),
-                padding: EdgeInsets.all(isSmall ? 12 : 16),
-                radius: isSmall ? 12 : 18,
-                elevated: !isSmall,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ToolsPanelHeader(
-                      stacked: isNarrow,
-                      shownCount: tools.length,
-                      totalCount: widget.state.tools.length,
-                      toolsWithParams: toolsWithParams,
-                      simpleTools: simpleTools,
-                      filter: _filter,
-                      searchController: _searchController,
-                      loading: widget.state.loadingData,
-                      onFilterChanged: (value) {
-                        setState(() => _filter = value);
-                      },
-                      onSearchChanged: () => setState(() {}),
-                      onRefresh: widget.state.refreshAppData,
-                    ),
-                    const SizedBox(height: 16),
-                    Expanded(
-                      child: _buildToolsContent(isSmall: isSmall, tools: tools),
-                    ),
-                  ],
-                ),
+        return AppPanel(
+          header: AppPanelHeader(
+            title: 'Available Tools',
+            subtitle:
+                '${tools.length} of ${widget.state.tools.length} '
+                'tool${widget.state.tools.length == 1 ? '' : 's'} shown',
+            actions: [
+              AppRefreshButton(
+                loading: widget.state.loadingData,
+                onRefresh: widget.state.refreshAppData,
               ),
+            ],
+          ),
+          toolbar: _ToolsToolbar(
+            stacked: stacked,
+            totalCount: widget.state.tools.length,
+            toolsWithParams: toolsWithParams,
+            simpleTools: simpleTools,
+            filter: _filter,
+            searchController: _searchController,
+            onFilterChanged: (value) => setState(() => _filter = value),
+            onSearchChanged: () => setState(() {}),
+          ),
+          body: Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.panel(widthClass),
+              0,
+              AppSpacing.panel(widthClass),
+              AppSpacing.panel(widthClass),
             ),
-          ],
+            child: RefreshIndicator(
+              onRefresh: widget.state.refreshAppData,
+              child: _buildToolsContent(isSmall: isSmall, tools: tools),
+            ),
+          ),
         );
       },
     );
@@ -214,115 +213,16 @@ class _ToolsConsolePageState extends State<ToolsConsolePage> {
 
 int _isInbuilt(ToolInfo tool) => tool.name == 'get_current_datetime' ? 1 : 0;
 
-class _ToolsTopBar extends StatelessWidget {
-  const _ToolsTopBar({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSectionHeader(
-      title: 'Available Tools',
-      subtitle: compact
-          ? null
-          : 'Browse tool definitions exposed by the server.',
-      compact: compact,
-    );
-  }
-}
-
-class _ToolsPanelHeader extends StatelessWidget {
-  const _ToolsPanelHeader({
-    required this.stacked,
-    required this.shownCount,
-    required this.totalCount,
-    required this.toolsWithParams,
-    required this.simpleTools,
-    required this.filter,
-    required this.searchController,
-    required this.loading,
-    required this.onFilterChanged,
-    required this.onSearchChanged,
-    required this.onRefresh,
-  });
-
-  final bool stacked;
-  final int shownCount;
-  final int totalCount;
-  final int toolsWithParams;
-  final int simpleTools;
-  final String filter;
-  final TextEditingController searchController;
-  final bool loading;
-  final ValueChanged<String> onFilterChanged;
-  final VoidCallback onSearchChanged;
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final copy = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Catalog',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          '$shownCount tool${shownCount == 1 ? '' : 's'} shown',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-          ),
-        ),
-      ],
-    );
-
-    final controls = _ToolsPanelControls(
-      stacked: stacked,
-      totalCount: totalCount,
-      toolsWithParams: toolsWithParams,
-      simpleTools: simpleTools,
-      filter: filter,
-      searchController: searchController,
-      loading: loading,
-      onFilterChanged: onFilterChanged,
-      onSearchChanged: onSearchChanged,
-      onRefresh: onRefresh,
-    );
-
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [copy, const SizedBox(height: 12), controls],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: copy),
-        const SizedBox(width: 16),
-        Expanded(flex: 2, child: controls),
-      ],
-    );
-  }
-}
-
-class _ToolsPanelControls extends StatelessWidget {
-  const _ToolsPanelControls({
+class _ToolsToolbar extends StatelessWidget {
+  const _ToolsToolbar({
     required this.stacked,
     required this.totalCount,
     required this.toolsWithParams,
     required this.simpleTools,
     required this.filter,
     required this.searchController,
-    required this.loading,
     required this.onFilterChanged,
     required this.onSearchChanged,
-    required this.onRefresh,
   });
 
   final bool stacked;
@@ -331,96 +231,61 @@ class _ToolsPanelControls extends StatelessWidget {
   final int simpleTools;
   final String filter;
   final TextEditingController searchController;
-  final bool loading;
   final ValueChanged<String> onFilterChanged;
   final VoidCallback onSearchChanged;
-  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final filterControl = LayoutBuilder(
-      builder: (context, constraints) {
-        final useWrappedChips = stacked && constraints.maxWidth < 520;
-        if (useWrappedChips) {
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              AppChoiceChip(
-                label: 'All',
-                count: totalCount,
-                selected: filter == 'all',
-                onSelected: () => onFilterChanged('all'),
-              ),
-              AppChoiceChip(
-                label: 'Configurable',
-                count: toolsWithParams,
-                selected: filter == 'configurable',
-                onSelected: () => onFilterChanged('configurable'),
-              ),
-              AppChoiceChip(
-                label: 'Simple',
-                count: simpleTools,
-                selected: filter == 'simple',
-                onSelected: () => onFilterChanged('simple'),
-              ),
-            ],
-          );
-        }
-
-        return SegmentedButton<String>(
-          segments: [
-            ButtonSegment(value: 'all', label: Text('All ($totalCount)')),
-            ButtonSegment(
-              value: 'configurable',
-              label: Text('Configurable ($toolsWithParams)'),
-            ),
-            ButtonSegment(
-              value: 'simple',
-              label: Text('Simple ($simpleTools)'),
-            ),
-          ],
-          selected: {filter},
-          onSelectionChanged: (value) => onFilterChanged(value.first),
-        );
-      },
+    final filterControl = AppSegmentedFilter<String>(
+      selected: filter,
+      onSelected: onFilterChanged,
+      // Three labelled segments with counts need ~440dp before they crowd.
+      chipThreshold: 440,
+      options: [
+        AppFilterOption(value: 'all', label: 'All', count: totalCount),
+        AppFilterOption(
+          value: 'configurable',
+          label: 'Configurable',
+          count: toolsWithParams,
+        ),
+        AppFilterOption(value: 'simple', label: 'Simple', count: simpleTools),
+      ],
     );
     final search = AppSearchField(
       controller: searchController,
       hint: 'Search tools',
-      style: theme.textTheme.bodyLarge,
+      dense: true,
       onChanged: onSearchChanged,
     );
-    final refresh = AppRefreshButton(loading: loading, onRefresh: onRefresh);
 
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          filterControl,
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: search),
-              const SizedBox(width: 8),
-              refresh,
-            ],
-          ),
-        ],
-      );
-    }
-
-    return Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 12,
-      runSpacing: 10,
-      children: [
-        filterControl,
-        SizedBox(width: 280, child: search),
-        refresh,
-      ],
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        stacked ? AppSpacing.md : AppSpacing.lg,
+        AppSpacing.md,
+        stacked ? AppSpacing.md : AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                search,
+                const SizedBox(height: AppSpacing.sm),
+                filterControl,
+              ],
+            )
+          : Row(
+              children: [
+                SizedBox(width: 320, child: search),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: filterControl,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -440,6 +305,7 @@ class _ToolsCardList extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView.separated(
       cacheExtent: 1000,
+      physics: const AlwaysScrollableScrollPhysics(),
       itemCount: tools.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
@@ -499,10 +365,7 @@ class _ToolCard extends StatelessWidget {
                         tool.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
+                        style: theme.textTheme.titleSmall,
                       ),
                       if (tool.description.isNotEmpty) ...[
                         const SizedBox(height: 2),
@@ -532,15 +395,14 @@ class _ToolCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: [
-                _ParamChip(label: '$parameterCount params'),
+                AppPill(label: '$parameterCount params'),
                 if (requiredCount > 0)
-                  _ParamChip(
+                  AppPill(
                     label: '$requiredCount required',
-                    color: theme.colorScheme.error,
-                    background: theme.colorScheme.error.withValues(alpha: 0.1),
+                    tone: AppTone.danger,
                   ),
               ],
             ),
@@ -607,9 +469,8 @@ class _ToolsTableDesktop extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final headerStyle = theme.textTheme.labelSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-      color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+    final headerStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.mutedForeground,
     );
 
     return Column(
@@ -682,6 +543,7 @@ class _ToolsTableDesktop extends StatelessWidget {
         Expanded(
           child: ListView.separated(
             cacheExtent: 1200,
+            physics: const AlwaysScrollableScrollPhysics(),
             itemCount: tools.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (context, index) {
@@ -753,12 +615,7 @@ class _ToolRowItem extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        tool.name,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      Text(tool.name, style: theme.textTheme.titleSmall),
                       if (tool.description.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(
@@ -777,19 +634,13 @@ class _ToolRowItem extends StatelessWidget {
                 ),
                 SizedBox(
                   width: _toolsParamColumnWidth,
-                  child: Center(child: _ParamChip(label: '$parameterCount')),
+                  child: Center(child: AppPill(label: '$parameterCount')),
                 ),
                 SizedBox(
                   width: _toolsRequiredColumnWidth,
                   child: Center(
                     child: requiredCount > 0
-                        ? _ParamChip(
-                            label: '$requiredCount',
-                            color: theme.colorScheme.error,
-                            background: theme.colorScheme.error.withValues(
-                              alpha: 0.1,
-                            ),
-                          )
+                        ? AppPill(label: '$requiredCount', tone: AppTone.danger)
                         : const SizedBox.shrink(),
                   ),
                 ),
@@ -881,7 +732,7 @@ class _SortableHeader extends StatelessWidget {
               size: active ? 13 : 12,
               color: active
                   ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurface.withValues(alpha: 0.36),
+                  : theme.subtleForeground,
             ),
           ],
         ),
@@ -905,9 +756,8 @@ class _ParamsTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final headerStyle = theme.textTheme.labelSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-      color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+    final headerStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.mutedForeground,
     );
 
     return Container(
@@ -981,35 +831,18 @@ class _ParamTableRow extends StatelessWidget {
                 Text(
                   name,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    fontFamily: 'monospace',
+                    fontFamily: AppTheme.codeFontFamily,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   type,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-                    fontSize: 11,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.subtleForeground,
                   ),
                 ),
                 if (isRequired)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.error.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      'required',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.error,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ),
+                  const AppPill(label: 'required', tone: AppTone.danger),
               ],
             ),
           ),
@@ -1018,39 +851,11 @@ class _ParamTableRow extends StatelessWidget {
             child: Text(
               description.isNotEmpty ? description : '—',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                color: theme.mutedForeground,
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ParamChip extends StatelessWidget {
-  const _ParamChip({required this.label, this.color, this.background});
-
-  final String label;
-  final Color? color;
-  final Color? background;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: background ?? theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: color,
-          fontSize: 11,
-          height: 1.2,
-        ),
       ),
     );
   }
