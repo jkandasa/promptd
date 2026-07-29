@@ -40,7 +40,7 @@ class _ScheduleListPanelState extends State<ScheduleListPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.state.me!.permissions.schedulesRead) {
+    if (widget.state.me?.permissions.schedulesRead != true) {
       return const Card(
         child: AppEmptyState(
           title: 'Schedules unavailable',

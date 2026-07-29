@@ -95,9 +95,6 @@ class _AdminPromptsCardState extends State<AdminPromptsCard> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
-          final canSave =
-              nameCtrl.text.trim().isNotEmpty &&
-              contentCtrl.text.trim().isNotEmpty;
           return AppFormDialog(
             title: isCreate ? 'Create system prompt' : 'Edit system prompt',
             icon: Icons.article_outlined,
@@ -110,9 +107,19 @@ class _AdminPromptsCardState extends State<AdminPromptsCard> {
                 onPressed: () => Navigator.pop(context, false),
                 child: const Text('Cancel'),
               ),
-              AppButton(
-                label: 'Save',
-                onPressed: canSave ? () => Navigator.pop(context, true) : null,
+              ListenableBuilder(
+                listenable: Listenable.merge([nameCtrl, contentCtrl]),
+                builder: (context, _) {
+                  final canSave =
+                      nameCtrl.text.trim().isNotEmpty &&
+                      contentCtrl.text.trim().isNotEmpty;
+                  return AppButton(
+                    label: 'Save',
+                    onPressed: canSave
+                        ? () => Navigator.pop(context, true)
+                        : null,
+                  );
+                },
               ),
             ],
             child: Column(
@@ -121,7 +128,6 @@ class _AdminPromptsCardState extends State<AdminPromptsCard> {
                 TextField(
                   controller: nameCtrl,
                   enabled: isCreate,
-                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Name',
                     hintText: 'e.g. assistant-v1',
@@ -158,16 +164,21 @@ class _AdminPromptsCardState extends State<AdminPromptsCard> {
                 Expanded(
                   child: previewMode
                       ? _MarkdownPreview(text: contentCtrl.text)
-                      : TextField(
-                          controller: contentCtrl,
-                          expands: true,
-                          maxLines: null,
-                          onChanged: (_) => setState(() {}),
-                          textAlignVertical: TextAlignVertical.top,
-                          decoration: const InputDecoration(
-                            hintText: 'Enter system prompt text…',
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.all(AppSpacing.md),
+                      // No onChanged/setState here: rebuilding the dialog on
+                      // every keystroke re-laid-out the entire editor, which is
+                      // what made typing in a long prompt stutter. Only the
+                      // Save button needs to react, and it listens directly.
+                      : RepaintBoundary(
+                          child: TextField(
+                            controller: contentCtrl,
+                            expands: true,
+                            maxLines: null,
+                            textAlignVertical: TextAlignVertical.top,
+                            decoration: const InputDecoration(
+                              hintText: 'Enter system prompt text…',
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.all(AppSpacing.md),
+                            ),
                           ),
                         ),
                 ),
@@ -203,6 +214,7 @@ class _MarkdownPreview extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.outlineVariant),
         borderRadius: AppRadius.smAll,
       ),
+      clipBehavior: Clip.antiAlias,
       child: text.trim().isEmpty
           ? Center(
               child: Text(
@@ -212,10 +224,7 @@ class _MarkdownPreview extends StatelessWidget {
                 ),
               ),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: AppMarkdown(data: text),
-            ),
+          : RepaintBoundary(child: AppMarkdownScroll(data: text)),
     );
   }
 }

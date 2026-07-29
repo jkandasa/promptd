@@ -46,6 +46,14 @@ class PromptdAppState extends ChangeNotifier {
   String chatMode = 'chat';
 
   bool get isAuthenticated => me != null;
+
+  /// Dismisses the banner shown by the app shell.
+  void clearError() {
+    if (error == null) return;
+    error = null;
+    notifyListeners();
+  }
+
   PromptdApiClient get api => _api;
 
   List<ModelInfo> get availableModels {
@@ -133,6 +141,17 @@ class PromptdAppState extends ChangeNotifier {
     section = next;
     notifyListeners();
   }
+
+  /// Refreshes what the current section actually shows.
+  ///
+  /// [refreshAppData] loads ui config, models, conversations, tools and
+  /// schedules — but not admin data, so on the Admin section both the toolbar
+  /// refresh and the error banner's Retry used to reload everything except the
+  /// page in front of the user.
+  Future<void> refreshSection() => switch (section) {
+    ConsoleSection.admin => refreshAdminData(),
+    _ => refreshAppData(),
+  };
 
   Future<void> refreshAppData() async {
     loadingData = true;

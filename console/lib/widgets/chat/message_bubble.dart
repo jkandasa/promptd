@@ -219,7 +219,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           )
         else
           RepaintBoundary(
-            child: SelectableText(
+            child: AppSelectableText(
               displayContent,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: foreground,

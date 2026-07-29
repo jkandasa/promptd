@@ -169,7 +169,7 @@ class _FileAttachmentState extends State<_FileAttachment> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: SingleChildScrollView(
-                          child: SelectableText(
+                          child: AppSelectableText(
                             text,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               fontFamily: AppTheme.codeFontFamily,

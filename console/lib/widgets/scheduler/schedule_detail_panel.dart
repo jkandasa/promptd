@@ -384,7 +384,7 @@ class _PromptWell extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: theme.colorScheme.outlineVariant),
           ),
-          child: SelectableText(
+          child: AppSelectableText(
             prompt,
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
           ),

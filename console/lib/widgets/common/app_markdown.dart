@@ -16,7 +16,7 @@ class AppMarkdown extends StatelessWidget {
     required this.data,
     this.baseStyle,
     this.foreground,
-    this.selectable = true,
+    this.selectable,
     this.onTapLink,
   });
 
@@ -29,7 +29,9 @@ class AppMarkdown extends StatelessWidget {
   /// not the surface colour.
   final Color? foreground;
 
-  final bool selectable;
+  /// Defaults to auto: off inside a [SelectionArea] (the area selects across
+  /// blocks, like a web page) and on outside one.
+  final bool? selectable;
   final MarkdownTapLinkCallback? onTapLink;
 
   static MarkdownStyleSheet styleSheetFor(
@@ -73,16 +75,50 @@ class AppMarkdown extends StatelessWidget {
     final theme = Theme.of(context);
     return MarkdownBody(
       data: data,
-      // Each block renders as a SelectableText so multi-paragraph selection
-      // works; flutter_markdown lays inline spans out in a Wrap, which an
-      // ancestor SelectionArea cannot extend a selection across.
-      selectable: selectable,
+      // `selectable: true` wraps every block in its own SelectableText, which
+      // inside a SelectionArea creates independent selection islands — a drag
+      // then stops at each paragraph. Let the area own it when there is one.
+      selectable: selectable ?? SelectionContainer.maybeOf(context) == null,
       onTapLink: onTapLink,
       styleSheet: styleSheetFor(
         theme,
         baseStyle: baseStyle,
         foreground: foreground,
       ),
+    );
+  }
+}
+
+/// Scrolling markdown for documents that can be long.
+///
+/// [AppMarkdown] builds a `Column` of every block, so putting it in a
+/// `SingleChildScrollView` lays out and paints the whole document on each
+/// frame — a multi-thousand-line system prompt scrolls at a crawl. This uses
+/// the package's `ListView`-backed widget so only the visible blocks are laid
+/// out and painted.
+class AppMarkdownScroll extends StatelessWidget {
+  const AppMarkdownScroll({
+    super.key,
+    required this.data,
+    this.baseStyle,
+    this.padding = const EdgeInsets.all(AppSpacing.lg),
+    this.onTapLink,
+  });
+
+  final String data;
+  final TextStyle? baseStyle;
+  final EdgeInsets padding;
+  final MarkdownTapLinkCallback? onTapLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Markdown(
+      data: data,
+      padding: padding,
+      selectable: SelectionContainer.maybeOf(context) == null,
+      onTapLink: onTapLink,
+      styleSheet: AppMarkdown.styleSheetFor(theme, baseStyle: baseStyle),
     );
   }
 }

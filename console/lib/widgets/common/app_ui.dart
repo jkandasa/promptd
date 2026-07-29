@@ -159,6 +159,30 @@ class AppGroupLabel extends StatelessWidget {
   }
 }
 
+/// Text that participates in the surrounding page selection.
+///
+/// Inside a [SelectionArea] this renders a plain [Text], so a drag runs
+/// continuously across paragraphs and widgets the way it does on a web page.
+/// A [SelectableText] would instead register its own independent selection,
+/// which is why selecting used to stop dead at each block. Outside a
+/// [SelectionArea] — dialogs live in their own route — it falls back to
+/// [SelectableText] so the text stays selectable.
+class AppSelectableText extends StatelessWidget {
+  const AppSelectableText(this.data, {super.key, this.style, this.maxLines});
+
+  final String data;
+  final TextStyle? style;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    if (SelectionContainer.maybeOf(context) != null) {
+      return Text(data, style: style, maxLines: maxLines);
+    }
+    return SelectableText(data, style: style, maxLines: maxLines);
+  }
+}
+
 /// Card chrome shared by every list/detail surface: header, optional toolbar,
 /// scrollable body and optional footer, with the dividers and padding in the
 /// same place each time.
@@ -832,11 +856,19 @@ class AppNotice extends StatelessWidget {
     required this.message,
     this.tone = AppTone.neutral,
     this.icon,
+    this.actionLabel,
+    this.onAction,
+    this.onDismiss,
   });
 
   final String message;
   final AppTone tone;
   final IconData? icon;
+
+  /// Optional recovery action, e.g. "Retry" on a failed refresh.
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -844,25 +876,49 @@ class AppNotice extends StatelessWidget {
     final color = appToneColor(theme, tone);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: EdgeInsets.fromLTRB(
+        14,
+        onDismiss == null ? 10 : 4,
+        onDismiss == null ? 14 : 4,
+        onDismiss == null ? 10 : 4,
+      ),
       decoration: BoxDecoration(
         color: appToneFill(theme, tone),
         borderRadius: AppRadius.mdAll,
         border: Border.all(color: color.withValues(alpha: 0.30)),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: onDismiss == null
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           Icon(icon ?? _toneIcon(tone), size: 17, color: color),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               message,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface,
               ),
             ),
           ),
+          if (onAction != null && actionLabel != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(foregroundColor: color),
+              child: Text(actionLabel!),
+            ),
+          if (onDismiss != null)
+            AppIconButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Dismiss',
+              iconSize: 18,
+              dense: true,
+              color: color,
+              onPressed: onDismiss,
+            ),
         ],
       ),
     );
@@ -994,69 +1050,73 @@ class AppFormDialog extends StatelessWidget {
           maxHeight: fullScreen ? double.infinity : maxHeight,
         ),
         child: SafeArea(
-          child: Column(
-            mainAxisSize: fullScreen ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                ),
-                child: Row(
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon),
-                      const SizedBox(width: AppSpacing.md),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(title, style: theme.textTheme.titleMedium),
-                          if (subtitle?.isNotEmpty == true)
-                            Text(
-                              subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.mutedForeground,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    AppIconButton(
-                      icon: Icons.close_rounded,
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Flexible(child: body),
-              if (actions.isNotEmpty) ...[
-                const Divider(height: 1),
+          // Dialog routes sit beside `home` in the Navigator, so the app-level
+          // SelectionArea does not reach them.
+          child: SelectionArea(
+            child: Column(
+              mainAxisSize: fullScreen ? MainAxisSize.max : MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
+                    AppSpacing.xl,
                     AppSpacing.md,
-                    AppSpacing.lg,
+                    AppSpacing.sm,
                     AppSpacing.md,
                   ),
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    spacing: AppSpacing.sm,
-                    overflowSpacing: AppSpacing.sm,
-                    children: actions,
+                  child: Row(
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon),
+                        const SizedBox(width: AppSpacing.md),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(title, style: theme.textTheme.titleMedium),
+                            if (subtitle?.isNotEmpty == true)
+                              Text(
+                                subtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.mutedForeground,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      AppIconButton(
+                        icon: Icons.close_rounded,
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
                   ),
                 ),
+                const Divider(height: 1),
+                Flexible(child: body),
+                if (actions.isNotEmpty) ...[
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                    ),
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      spacing: AppSpacing.sm,
+                      overflowSpacing: AppSpacing.sm,
+                      children: actions,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

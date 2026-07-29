@@ -128,7 +128,7 @@ class _ContentBlockState extends State<_ContentBlock> {
                     padding: const EdgeInsets.fromLTRB(10, 7, 38, 7),
                     child: widget.markdownEnabled
                         ? _buildMarkdown(theme, displayed, textStyle)
-                        : SelectableText(displayed, style: textStyle),
+                        : AppSelectableText(displayed, style: textStyle),
                   ),
                   Positioned(
                     top: 3,

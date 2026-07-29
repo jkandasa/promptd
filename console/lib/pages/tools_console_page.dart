@@ -54,7 +54,14 @@ class _ToolsConsolePageState extends State<ToolsConsolePage> {
             : MediaQuery.sizeOf(context).width;
         final widthClass = AppBreakpoints.classify(width);
         final isSmall = widthClass == AppWidthClass.compact;
-        final stacked = widthClass.index <= AppWidthClass.medium.index;
+        // A phone in landscape leaves ~250dp for the whole panel. Stacking the
+        // search over the filter ate all of it, leaving the table's sticky
+        // header with zero rows underneath, so put them side by side instead.
+        final short =
+            constraints.hasBoundedHeight && constraints.maxHeight < 420;
+        final stacked =
+            widthClass == AppWidthClass.compact ||
+            (!short && widthClass == AppWidthClass.medium);
 
         return AppPanel(
           header: AppPanelHeader(

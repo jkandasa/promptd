@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,7 +12,23 @@ import 'services/session_store.dart';
 import 'state/promptd_app_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_shell.dart';
+import 'widgets/common/state_selector.dart';
 import 'widgets/user_api_keys_dialog.dart';
+
+/// The slice of state the app chrome depends on.
+///
+/// A record so [StateSelector] can compare it by value: while a reply streams,
+/// only `messages` changes, so the shell does not rebuild at all.
+typedef _ShellState = ({
+  bool initializing,
+  bool authenticated,
+  bool mustChangePassword,
+  ConsoleSection section,
+  bool loading,
+  String userId,
+  String serverUrl,
+  String? error,
+});
 
 class PromptdConsoleApp extends StatefulWidget {
   const PromptdConsoleApp({super.key});
@@ -50,11 +65,12 @@ class _PromptdConsoleAppState extends State<PromptdConsoleApp> {
     setState(() => _themeMode = mode);
   }
 
-  Future<void> _showUserApiKeysDialog(BuildContext ctx) async {
+  Future<void> _showUserApiKeysDialog() async {
     await _state.refreshUserApiKeys();
+    // Guarded by this State's own context, so `mounted` is the right check.
     if (!mounted) return;
     await showDialog<void>(
-      context: ctx,
+      context: context,
       builder: (_) => UserApiKeysDialog(state: _state),
     );
   }
@@ -70,37 +86,55 @@ class _PromptdConsoleAppState extends State<PromptdConsoleApp> {
     setState(() => _themeMode = mode);
   }
 
+  _ShellState _readShellState() => (
+    initializing: _state.initializing,
+    authenticated: _state.isAuthenticated,
+    mustChangePassword: _state.me?.mustChangePassword ?? false,
+    section: _state.section,
+    loading: _state.loadingData,
+    userId: _state.me?.userId ?? '',
+    serverUrl: _state.serverUrl,
+    error: _state.error,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final Widget content = AnimatedBuilder(
-      animation: _state,
-      builder: (context, _) {
-        if (_state.initializing) {
+    final content = StateSelector<_ShellState>(
+      listenable: _state,
+      selector: _readShellState,
+      builder: (context, shell) {
+        if (shell.initializing) {
           return const _LoadingScreen();
         }
-        if (!_state.isAuthenticated) {
+        if (!shell.authenticated) {
           return LoginPage(state: _state);
         }
-        if (_state.me!.mustChangePassword) {
+        if (shell.mustChangePassword) {
           return ChangePasswordPage(state: _state);
         }
         return AppShell(
-          section: _state.section,
+          section: shell.section,
           themeMode: _themeMode,
           me: _state.me!,
-          serverUrl: _state.serverUrl,
-          loading: _state.loadingData,
+          serverUrl: shell.serverUrl,
+          loading: shell.loading,
+          error: shell.error,
+          onDismissError: _state.clearError,
           onSectionSelected: _state.selectSection,
-          onRefresh: _state.refreshAppData,
+          onRefresh: _state.refreshSection,
           onLogout: _state.logout,
           onThemeModeChanged: _setThemeMode,
-          onApiKeys: () => _showUserApiKeysDialog(context),
-          child: switch (_state.section) {
-            ConsoleSection.chat => ChatConsolePage(state: _state),
-            ConsoleSection.scheduler => SchedulerConsolePage(state: _state),
-            ConsoleSection.tools => ToolsConsolePage(state: _state),
-            ConsoleSection.admin => AdminConsolePage(state: _state),
-          },
+          onApiKeys: _showUserApiKeysDialog,
+          // Only the page rebuilds on ordinary state changes.
+          child: AnimatedBuilder(
+            animation: _state,
+            builder: (context, _) => switch (_state.section) {
+              ConsoleSection.chat => ChatConsolePage(state: _state),
+              ConsoleSection.scheduler => SchedulerConsolePage(state: _state),
+              ConsoleSection.tools => ToolsConsolePage(state: _state),
+              ConsoleSection.admin => AdminConsolePage(state: _state),
+            },
+          ),
         );
       },
     );
@@ -111,12 +145,12 @@ class _PromptdConsoleAppState extends State<PromptdConsoleApp> {
       themeMode: _themeMode,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      // Enable text selection on web. SelectionArea must sit *inside* `home`
-      // (below the MaterialApp's Navigator/Overlay) — a SelectableRegion
-      // requires an Overlay ancestor, so placing it in `builder` (above the
-      // Navigator) throws "No Overlay widget found". Chat messages render their
-      // own selectable widgets; this covers the remaining plain text.
-      home: kIsWeb ? SelectionArea(child: content) : content,
+      // SelectionArea must sit *inside* `home` (below the MaterialApp's
+      // Navigator/Overlay) — a SelectableRegion requires an Overlay ancestor,
+      // so placing it in `builder` throws "No Overlay widget found". Chat
+      // messages render their own selectable widgets; this covers the rest,
+      // including schedule prompts and API key ids on mobile.
+      home: SelectionArea(child: content),
     );
   }
 }

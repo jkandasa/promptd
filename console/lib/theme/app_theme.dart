@@ -310,6 +310,16 @@ class AppTheme {
           color: scheme.onInverseSurface,
         ),
       ),
+      textSelectionTheme: TextSelectionThemeData(
+        // Browser-like: a flat translucent wash of the brand colour, readable
+        // over both surfaces. Without this, Flutter derives it from `primary`,
+        // which is a light violet in dark mode and washed the text out.
+        selectionColor: scheme.primary.withValues(
+          alpha: scheme.brightness == Brightness.dark ? 0.32 : 0.22,
+        ),
+        cursorColor: scheme.primary,
+        selectionHandleColor: scheme.primary,
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         // M3 defaults to primaryContainer, which is the selection fill here —
         // a floating action should not read as "selected".

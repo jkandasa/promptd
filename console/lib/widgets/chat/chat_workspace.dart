@@ -101,7 +101,7 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       (_) => _scheduleScrollIfNeeded(state),
     );
 
-    if (!state.me!.permissions.chat) {
+    if (state.me?.permissions.chat != true) {
       return const Card(
         child: Center(child: Text('Chat access is not enabled for this user.')),
       );
@@ -168,11 +168,6 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
               ],
             ),
           ),
-          if (state.error != null)
-            Container(
-              margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: AppNotice(message: state.error!, tone: AppTone.danger),
-            ),
           if (composerVisible) const Divider(height: 1),
           if (composerVisible)
             Padding(
@@ -494,6 +489,9 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
   }
 
   int _inputLines(Size size) {
+    // A landscape phone has ~390dp of height to share with the toolbar, the
+    // transcript and the nav bar; a two-line composer overflowed it.
+    if (size.height < 520) return 1;
     if (size.shortestSide < 520) return 2;
     if (size.width < 900 || size.height < 720) return 2;
     return 4;

@@ -22,6 +22,8 @@ class AppShell extends StatelessWidget {
     required this.onLogout,
     required this.onApiKeys,
     required this.child,
+    this.error,
+    this.onDismissError,
   });
 
   final ConsoleSection section;
@@ -36,6 +38,12 @@ class AppShell extends StatelessWidget {
   final VoidCallback onApiKeys;
   final Widget child;
 
+  /// Surfaced for every section. Failures used to set `state.error` from ten
+  /// call sites but were only rendered inside the chat workspace, so a failed
+  /// admin/scheduler/tools refresh looked identical to an empty result.
+  final String? error;
+  final VoidCallback? onDismissError;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -48,6 +56,9 @@ class AppShell extends StatelessWidget {
         final useRail = widthClass.index >= AppWidthClass.expanded.index;
         final useExtendedRail = widthClass == AppWidthClass.large;
         final compact = widthClass == AppWidthClass.compact;
+        // A phone in landscape has ~390dp of height for the top bar, the
+        // disclaimer, the nav bar and a composer. Trim the chrome there.
+        final shortViewport = constraints.maxHeight < 520;
         final destinations = _destinations(me);
         final gutter = AppSpacing.gutter(widthClass);
 
@@ -68,7 +79,7 @@ class AppShell extends StatelessWidget {
               child: Column(
                 children: [
                   _TopBar(
-                    compact: compact,
+                    compact: compact || shortViewport,
                     loading: loading,
                     me: me,
                     serverUrl: serverUrl,
@@ -78,6 +89,17 @@ class AppShell extends StatelessWidget {
                     onLogout: onLogout,
                     onApiKeys: onApiKeys,
                   ),
+                  if (error != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(gutter, gutter, gutter, 0),
+                      child: AppNotice(
+                        message: error!,
+                        tone: AppTone.danger,
+                        actionLabel: 'Retry',
+                        onAction: onRefresh,
+                        onDismiss: onDismissError,
+                      ),
+                    ),
                   Expanded(
                     child: Row(
                       children: [
@@ -116,6 +138,10 @@ class AppShell extends StatelessWidget {
           ),
           bottomNavigationBar: _BottomChrome(
             compact: compact,
+            // The AI disclaimer belongs where model output appears. On every
+            // other section it was pure chrome, and in landscape there is no
+            // room for it at all.
+            showDisclaimer: section == ConsoleSection.chat && !shortViewport,
             showNav: !useRail,
             section: section,
             destinations: destinations,
@@ -372,6 +398,7 @@ class _BottomChrome extends StatelessWidget {
   const _BottomChrome({
     required this.compact,
     required this.showNav,
+    required this.showDisclaimer,
     required this.section,
     required this.destinations,
     required this.onSectionSelected,
@@ -379,6 +406,7 @@ class _BottomChrome extends StatelessWidget {
 
   final bool compact;
   final bool showNav;
+  final bool showDisclaimer;
   final ConsoleSection section;
   final List<_Destination> destinations;
   final ValueChanged<ConsoleSection> onSectionSelected;
@@ -393,30 +421,31 @@ class _BottomChrome extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: compact ? AppSpacing.xs : AppSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(
-              top: BorderSide(color: theme.colorScheme.outlineVariant),
+        if (showDisclaimer)
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: compact ? AppSpacing.xs : AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+            child: Text(
+              'AI can make mistakes. Verify important information.',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  (compact
+                          ? theme.textTheme.labelSmall
+                          : theme.textTheme.bodySmall)
+                      ?.copyWith(color: theme.mutedForeground),
             ),
           ),
-          child: Text(
-            'AI can make mistakes. Verify important information.',
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style:
-                (compact
-                        ? theme.textTheme.labelSmall
-                        : theme.textTheme.bodySmall)
-                    ?.copyWith(color: theme.mutedForeground),
-          ),
-        ),
         if (showNav)
           NavigationBar(
             selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,

@@ -511,7 +511,7 @@ class _ApiKeyGeneratedDialogState extends State<_ApiKeyGeneratedDialog> {
             child: Row(
               children: [
                 Expanded(
-                  child: SelectableText(
+                  child: AppSelectableText(
                     widget.token,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontFamily: AppTheme.codeFontFamily,
