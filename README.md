@@ -117,7 +117,7 @@ Notes:
 ### Requirements
 
 - Go 1.26
-- Flutter 3.41+ / Dart 3.11+ (for the Flutter console UI — default for releases)
+- Flutter 3.50+ / Dart 3.14+ (for the Flutter console UI — default for releases)
 - Node.js + Yarn (only needed to build the React web UI locally)
 
 ### Build UI

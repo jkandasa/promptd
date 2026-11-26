@@ -169,7 +169,7 @@ Current permission flags:
 
 ## Current Console (Flutter) Behavior
 
-- Cross-platform desktop/mobile app built with Flutter 3.41+ (Dart 3.11+).
+- Cross-platform desktop/mobile app built with Flutter 3.50+ (Dart 3.14+).
 - Uses `ChangeNotifier`-based state management via `PromptdAppState`.
 - Authentication: login screen collects server URL, user ID, password; JWT persisted locally.
 - Chat workspace mirrors web app: provider/model selection, system prompt, file uploads, compaction.

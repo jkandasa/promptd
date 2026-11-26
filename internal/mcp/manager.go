@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	defaultHealthInterval    = 15 * time.Second
-	defaultHealthMaxFails    = 3
-	defaultHealthTimeout     = 5 * time.Second
-	defaultReconnectInterval = 30 * time.Second
-	defaultCallTimeout       = 30 * time.Second
+	defaultHealthInterval     = 15 * time.Second
+	defaultHealthMaxFails     = 3
+	defaultHealthTimeout      = 5 * time.Second
+	defaultReconnectInterval  = 30 * time.Second
+	defaultCallTimeout        = 30 * time.Second
 	defaultRediscoveryTimeout = 10 * time.Second
 )
 
@@ -383,7 +383,7 @@ func (m *Manager) StartHealthMonitor(ctx context.Context) {
 		defer ticker.Stop()
 
 		failCounts := make(map[string]int)
-		nextCheck := make(map[string]time.Time) // per-server next health-check time
+		nextCheck := make(map[string]time.Time)       // per-server next health-check time
 		nextRediscovery := make(map[string]time.Time) // per-server next tool-rediscovery time
 		var failMu sync.Mutex
 
@@ -426,10 +426,10 @@ func (m *Manager) StartHealthMonitor(ctx context.Context) {
 					nextCheck[url] = time.Now().Add(si)
 
 					checkCtx, checkCancel := context.WithTimeout(healthCtx, defaultHealthTimeout)
-					err := Ping(checkCtx, server.Client)
-					if err != nil {
-						_, err = ListTools(checkCtx, server.Client)
-					}
+					// mcp-go v1 makes Ping a no-op on protocol 2026-07-28, so a
+					// nil error does not mean the server answered. ListTools is
+					// the check that still goes over the wire.
+					_, err := ListTools(checkCtx, server.Client)
 					checkCancel()
 
 					// Honour per-server health_max_failures if set.

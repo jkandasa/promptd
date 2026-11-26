@@ -15,18 +15,18 @@ import (
 
 // MCPServer represents a single connected MCP server.
 type MCPServer struct {
-	URL                    string
-	Client                 *client.Client
-	Tools                  []mcp.Tool
-	Auth                   map[string]string
-	Headers                map[string]string
-	ReconnectInterval      time.Duration
-	HealthMaxFails         int
-	HealthInterval         time.Duration
+	URL                     string
+	Client                  *client.Client
+	Tools                   []mcp.Tool
+	Auth                    map[string]string
+	Headers                 map[string]string
+	ReconnectInterval       time.Duration
+	HealthMaxFails          int
+	HealthInterval          time.Duration
 	ToolRediscoveryInterval time.Duration
-	Timeout                time.Duration
-	Insecure               bool
-	mu                     sync.RWMutex
+	Timeout                 time.Duration
+	Insecure                bool
+	mu                      sync.RWMutex
 }
 
 // ToolNames returns the names of all tools from this server.
@@ -122,18 +122,6 @@ func ListTools(ctx context.Context, c *client.Client) ([]mcp.Tool, error) {
 	}
 
 	return resp.Tools, nil
-}
-
-// Ping sends a ping to the MCP server to check connectivity.
-func Ping(ctx context.Context, c *client.Client) error {
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	err := c.Ping(pingCtx)
-	if err != nil {
-		return fmt.Errorf("ping failed: %w", err)
-	}
-	return nil
 }
 
 // CallTool executes a tool on the MCP server.

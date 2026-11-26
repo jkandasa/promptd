@@ -2,7 +2,7 @@
 
 This directory contains a Flutter-based multi-platform console for Promptd.
 
-**Requirements:** Flutter 3.41+ (Dart 3.11+)
+**Requirements:** Flutter 3.50+ (Dart 3.14+)
 
 Targets generated:
 

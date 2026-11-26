@@ -380,19 +380,20 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       _showMessage('You can attach at most $_maxUploadFiles files');
       return;
     }
-    final result = await FilePicker.pickFiles(
-      allowMultiple: true,
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) return;
-    final incoming = result.files.take(remaining).toList();
-    if (result.files.length > remaining) {
+    final picked = await FilePicker.pickFiles();
+    if (!mounted || picked.isEmpty) return;
+    final incoming = picked.take(remaining).toList();
+    if (picked.length > remaining) {
       _showMessage('You can attach at most $_maxUploadFiles files');
     }
-    final oversized = incoming
-        .where((file) => file.size > _maxUploadBytes)
-        .map((file) => file.name)
-        .toList();
+    final oversized = <String>[];
+    for (final file in incoming) {
+      final length = file.lengthSync() ?? await file.length();
+      if (!mounted) return;
+      if (length != null && length > _maxUploadBytes) {
+        oversized.add(file.name);
+      }
+    }
     if (oversized.isNotEmpty) {
       _showMessage('${oversized.join(', ')} exceed the 10 MB limit');
       return;
@@ -401,14 +402,15 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
     setState(() => _uploading = true);
     final uploaded = <UploadedFile>[];
     final failed = <String>[];
+    final tooLarge = <String>[];
     try {
       for (final file in incoming) {
-        final bytes = file.bytes;
-        if (bytes == null) {
-          failed.add(file.name);
-          continue;
-        }
         try {
+          final bytes = await file.readAsBytes();
+          if (bytes.length > _maxUploadBytes) {
+            tooLarge.add(file.name);
+            continue;
+          }
           uploaded.add(
             await widget.state.api.uploadFile(
               filename: file.name,
@@ -421,6 +423,9 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
       }
       if (!mounted) return;
       setState(() => _uploadedFiles = [..._uploadedFiles, ...uploaded]);
+      if (tooLarge.isNotEmpty) {
+        _showMessage('${tooLarge.join(', ')} exceed the 10 MB limit');
+      }
       if (failed.isNotEmpty) {
         _showMessage('Failed to upload: ${failed.join(', ')}');
       }
