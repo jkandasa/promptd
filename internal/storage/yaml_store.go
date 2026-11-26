@@ -148,7 +148,7 @@ func (s *YAMLStore) List(scope Scope) ([]*Conversation, error) {
 	if err != nil {
 		return nil, err
 	}
-	var convs []*Conversation
+	convs := make([]*Conversation, 0)
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
 			continue

@@ -3012,6 +3012,9 @@ func (h *Handler) ListConversations(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "failed to list conversations"})
 		return
 	}
+	if convs == nil {
+		convs = []*storage.Conversation{}
+	}
 	writeJSON(w, http.StatusOK, convs)
 }
 
