@@ -85,6 +85,10 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # v3 defaults to "tools platform-tools". Google removed the
+          # deprecated "tools" package, so sdkmanager fails the job.
+          packages: platform-tools
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
