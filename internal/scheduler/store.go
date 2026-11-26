@@ -16,6 +16,10 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
+// errInvalidPathID is returned when a client-supplied id would escape the
+// caller's storage directory. Load and delete map it to ErrNotFound.
+var errInvalidPathID = errors.New("invalid path id")
+
 type Store struct {
 	root string
 	mu   sync.RWMutex
@@ -32,28 +36,76 @@ func (s *Store) scopeSchedulesDir(scope storage.Scope) string {
 	return filepath.Join(s.root, "tenants", scope.TenantID, "users", scope.UserID, "schedules")
 }
 
-func (s *Store) scopeExecutionsDir(scope storage.Scope) string {
-	return filepath.Join(s.scopeSchedulesDir(scope), "executions")
-}
-
 func (s *Store) ensureScope(scope storage.Scope) error {
-	for _, dir := range []string{s.scopeSchedulesDir(scope), s.scopeExecutionsDir(scope)} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir, err := s.schedulesDir(scope)
+	if err != nil {
+		return err
+	}
+	execDir := filepath.Join(dir, "executions")
+	if !storage.PathWithin(execDir, dir) {
+		return fmt.Errorf("invalid storage scope")
+	}
+	for _, path := range []string{dir, execDir} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+func (s *Store) schedulesDir(scope storage.Scope) (string, error) {
+	dir := s.scopeSchedulesDir(scope)
+	if !storage.PathWithin(dir, s.root) {
+		return "", fmt.Errorf("invalid storage scope")
+	}
+	return dir, nil
+}
+
+func (s *Store) scheduleFile(scope storage.Scope, id string) (string, error) {
+	dir, err := s.schedulesDir(scope)
+	if err != nil {
+		return "", err
+	}
+	if !storage.ValidPathID(id) {
+		return "", errInvalidPathID
+	}
+	path := filepath.Join(dir, id+".yaml")
+	if !storage.PathWithin(path, dir) {
+		return "", errInvalidPathID
+	}
+	return path, nil
+}
+
+func (s *Store) executionDirectory(scope storage.Scope, scheduleID string) (string, error) {
+	dir, err := s.schedulesDir(scope)
+	if err != nil {
+		return "", err
+	}
+	if !storage.ValidPathID(scheduleID) {
+		return "", errInvalidPathID
+	}
+	path := filepath.Join(dir, "executions", scheduleID)
+	if !storage.PathWithin(path, dir) {
+		return "", errInvalidPathID
+	}
+	return path, nil
+}
+
 func (s *Store) SaveSchedule(scope storage.Scope, sc *Schedule) error {
+	if sc == nil {
+		return fmt.Errorf("schedule is required")
+	}
 	if err := s.ensureScope(scope); err != nil {
+		return err
+	}
+	path, err := s.scheduleFile(scope, sc.ID)
+	if err != nil {
 		return err
 	}
 	sc.TenantID = scope.TenantID
 	sc.UserID = scope.UserID
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := filepath.Join(s.scopeSchedulesDir(scope), sc.ID+".yaml")
 	data, err := yaml.Marshal(sc)
 	if err != nil {
 		return fmt.Errorf("marshal schedule: %w", err)
@@ -65,10 +117,7 @@ func (s *Store) SaveSchedule(scope storage.Scope, sc *Schedule) error {
 	return os.Rename(tmp, path)
 }
 
-func (s *Store) LoadSchedule(scope storage.Scope, id string) (*Schedule, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	path := filepath.Join(s.scopeSchedulesDir(scope), id+".yaml")
+func readSchedule(path string) (*Schedule, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -83,23 +132,41 @@ func (s *Store) LoadSchedule(scope storage.Scope, id string) (*Schedule, error) 
 	return &sc, nil
 }
 
-func (s *Store) ListSchedules(scope storage.Scope) ([]*Schedule, error) {
-	if err := s.ensureScope(scope); err != nil {
+func (s *Store) LoadSchedule(scope storage.Scope, id string) (*Schedule, error) {
+	path, err := s.scheduleFile(scope, id)
+	if errors.Is(err, errInvalidPathID) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
 		return nil, err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	entries, err := os.ReadDir(s.scopeSchedulesDir(scope))
+	return readSchedule(path)
+}
+
+func (s *Store) ListSchedules(scope storage.Scope) ([]*Schedule, error) {
+	if err := s.ensureScope(scope); err != nil {
+		return nil, err
+	}
+	dir, err := s.schedulesDir(scope)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("read schedules dir: %w", err)
 	}
-	var list []*Schedule
+	list := make([]*Schedule, 0)
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
 			continue
 		}
-		id := strings.TrimSuffix(e.Name(), ".yaml")
-		sc, err := s.LoadSchedule(scope, id)
+		// Read the file directly. LoadSchedule takes the same lock, and a
+		// second read lock deadlocks when a writer is already waiting.
+		sc, err := readSchedule(filepath.Join(dir, e.Name()))
 		if err != nil {
 			continue
 		}
@@ -139,33 +206,51 @@ func (s *Store) ListAllSchedules() ([]*Schedule, error) {
 }
 
 func (s *Store) DeleteSchedule(scope storage.Scope, id string) error {
+	path, err := s.scheduleFile(scope, id)
+	if errors.Is(err, errInvalidPathID) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	execDir, execErr := s.executionDirectory(scope, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	path := filepath.Join(s.scopeSchedulesDir(scope), id+".yaml")
 	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
 			return ErrNotFound
 		}
 		return fmt.Errorf("delete schedule: %w", err)
 	}
-	_ = os.RemoveAll(filepath.Join(s.scopeExecutionsDir(scope), id))
+	if execErr == nil {
+		_ = os.RemoveAll(execDir)
+	}
 	return nil
 }
 
 func (s *Store) SaveExecution(scope storage.Scope, exec *Execution, retainHistory int) error {
+	if exec == nil || !storage.ValidPathID(exec.ID) {
+		return fmt.Errorf("invalid execution id")
+	}
 	if err := s.ensureScope(scope); err != nil {
+		return err
+	}
+	dir, err := s.executionDirectory(scope, exec.ScheduleID)
+	if err != nil {
 		return err
 	}
 	exec.TenantID = scope.TenantID
 	exec.UserID = scope.UserID
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir := filepath.Join(s.scopeExecutionsDir(scope), exec.ScheduleID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create execution dir: %w", err)
 	}
 	ts := exec.TriggeredAt.UTC().Format("20060102-150405")
 	path := filepath.Join(dir, ts+"-"+exec.ID+".yaml")
+	if !storage.PathWithin(path, dir) {
+		return fmt.Errorf("invalid execution id")
+	}
 	data, err := yaml.Marshal(exec)
 	if err != nil {
 		return fmt.Errorf("marshal execution: %w", err)
@@ -199,17 +284,23 @@ func (s *Store) pruneExecutions(dir string, keep int) {
 }
 
 func (s *Store) ListExecutions(scope storage.Scope, scheduleID string) ([]*Execution, error) {
+	dir, err := s.executionDirectory(scope, scheduleID)
+	if errors.Is(err, errInvalidPathID) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	dir := filepath.Join(s.scopeExecutionsDir(scope), scheduleID)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return []*Execution{}, nil
 		}
 		return nil, fmt.Errorf("read execution dir: %w", err)
 	}
-	var list []*Execution
+	list := make([]*Execution, 0)
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
 			continue
@@ -231,9 +322,18 @@ func (s *Store) ListExecutions(scope storage.Scope, scheduleID string) ([]*Execu
 }
 
 func (s *Store) DeleteExecution(scope storage.Scope, scheduleID, execID string) error {
+	if !storage.ValidPathID(execID) {
+		return ErrNotFound
+	}
+	dir, err := s.executionDirectory(scope, scheduleID)
+	if errors.Is(err, errInvalidPathID) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir := filepath.Join(s.scopeExecutionsDir(scope), scheduleID)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -242,7 +342,8 @@ func (s *Store) DeleteExecution(scope storage.Scope, scheduleID, execID string) 
 		return fmt.Errorf("read execution dir: %w", err)
 	}
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), "-"+execID+".yaml") {
+		id, ok := storage.TimestampedFileID(e.Name())
+		if ok && id == execID {
 			return os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}

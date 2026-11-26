@@ -3,6 +3,7 @@ package storage
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,8 +13,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
-
-const tsLayout = "20060102-150405"
 
 type YAMLStore struct {
 	root string
@@ -31,31 +30,41 @@ func (s *YAMLStore) scopeDir(scope Scope) string {
 	return filepath.Join(s.root, "tenants", scope.TenantID, "users", scope.UserID, "conversations")
 }
 
-func (s *YAMLStore) ensureScopeDir(scope Scope) error {
-	return os.MkdirAll(s.scopeDir(scope), 0o755)
+func (s *YAMLStore) safeScopeDir(scope Scope) (string, error) {
+	dir := s.scopeDir(scope)
+	if !PathWithin(dir, s.root) {
+		return "", fmt.Errorf("invalid storage scope")
+	}
+	return dir, nil
+}
+
+func (s *YAMLStore) ensureScopeDir(scope Scope) (string, error) {
+	dir, err := s.safeScopeDir(scope)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 func filename(c *Conversation) string {
-	return c.CreatedAt.UTC().Format(tsLayout) + "-" + c.ID
-}
-
-func (s *YAMLStore) findFile(dir, id string) string {
-	matches := s.findFiles(dir, id)
-	if len(matches) == 0 {
-		return ""
-	}
-	return matches[0]
+	return c.CreatedAt.UTC().Format(timestampLayout) + "-" + c.ID
 }
 
 func (s *YAMLStore) findFiles(dir, id string) []string {
-	suffix := "-" + id + ".yaml"
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
 	var matches []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), suffix) {
+		if e.IsDir() {
+			continue
+		}
+		got, ok := TimestampedFileID(e.Name())
+		if ok && got == id {
 			matches = append(matches, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -64,8 +73,16 @@ func (s *YAMLStore) findFiles(dir, id string) []string {
 }
 
 func (s *YAMLStore) Save(scope Scope, c *Conversation) error {
-	if err := s.ensureScopeDir(scope); err != nil {
+	if c == nil || !ValidPathID(c.ID) {
+		return fmt.Errorf("invalid conversation id")
+	}
+	dir, err := s.ensureScopeDir(scope)
+	if err != nil {
 		return err
+	}
+	target := filepath.Join(dir, filename(c)+".yaml")
+	if !PathWithin(target, dir) {
+		return fmt.Errorf("invalid conversation id")
 	}
 	c.TenantID = scope.TenantID
 	c.UserID = scope.UserID
@@ -73,8 +90,6 @@ func (s *YAMLStore) Save(scope Scope, c *Conversation) error {
 	if err != nil {
 		return err
 	}
-	dir := s.scopeDir(scope)
-	target := filepath.Join(dir, filename(c)+".yaml")
 	tmp := target + ".tmp"
 
 	s.mu.Lock()
@@ -97,7 +112,13 @@ func (s *YAMLStore) Save(scope Scope, c *Conversation) error {
 }
 
 func (s *YAMLStore) Load(scope Scope, id string) (*Conversation, error) {
-	dir := s.scopeDir(scope)
+	if !ValidPathID(id) {
+		return nil, ErrNotFound
+	}
+	dir, err := s.safeScopeDir(scope)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	paths := s.findFiles(dir, id)
 	s.mu.RUnlock()
@@ -138,8 +159,8 @@ func (s *YAMLStore) Load(scope Scope, id string) (*Conversation, error) {
 }
 
 func (s *YAMLStore) List(scope Scope) ([]*Conversation, error) {
-	dir := s.scopeDir(scope)
-	if err := s.ensureScopeDir(scope); err != nil {
+	dir, err := s.ensureScopeDir(scope)
+	if err != nil {
 		return nil, err
 	}
 	s.mu.RLock()
@@ -150,15 +171,17 @@ func (s *YAMLStore) List(scope Scope) ([]*Conversation, error) {
 	}
 	convs := make([]*Conversation, 0)
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+		if e.IsDir() {
 			continue
 		}
-		stem := strings.TrimSuffix(e.Name(), ".yaml")
-		if len(stem) <= 16 {
+		id, ok := TimestampedFileID(e.Name())
+		if !ok {
 			continue
 		}
-		id := stem[16:]
 		c, err := s.Load(scope, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -186,57 +209,80 @@ func (s *YAMLStore) List(scope Scope) ([]*Conversation, error) {
 }
 
 func (s *YAMLStore) Delete(scope Scope, id string) error {
-	dir := s.scopeDir(scope)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	path := s.findFile(dir, id)
-	if path == "" {
+	if !ValidPathID(id) {
 		return ErrNotFound
 	}
-	if err := os.Remove(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return ErrNotFound
-		}
+	dir, err := s.safeScopeDir(scope)
+	if err != nil {
 		return err
 	}
-	return nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	paths := s.findFiles(dir, id)
+	if len(paths) == 0 {
+		return ErrNotFound
+	}
+	var firstErr error
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
 }
 
 func (s *YAMLStore) PurgeTraces(cutoff time.Time) error {
 	root := filepath.Join(s.root, "tenants")
-	return filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
+	var paths []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil || d == nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".yaml") {
 			return nil
 		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".yaml") {
+		if !PathWithin(path, root) {
 			return nil
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil
-		}
-		var c Conversation
-		if err := yaml.Unmarshal(data, &c); err != nil {
-			return nil
-		}
-		changed := false
-		for i := range c.Messages {
-			if len(c.Messages[i].Trace) > 0 && c.Messages[i].SentAt.Before(cutoff) {
-				c.Messages[i].Trace = nil
-				changed = true
-			}
-		}
-		if !changed {
-			return nil
-		}
-		updated, err := yaml.Marshal(&c)
-		if err != nil {
-			return nil
-		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, updated, 0o644); err != nil {
-			return nil
-		}
-		return os.Rename(tmp, path)
+		paths = append(paths, path)
+		return nil
 	})
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, path := range paths {
+		s.purgeTraceFile(path, cutoff)
+	}
+	return nil
+}
+
+// purgeTraceFile rewrites one conversation while holding the store lock so a
+// concurrent Save cannot interleave with the trace strip.
+func (s *YAMLStore) purgeTraceFile(path string, cutoff time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var c Conversation
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return
+	}
+	changed := false
+	for i := range c.Messages {
+		if len(c.Messages[i].Trace) > 0 && c.Messages[i].SentAt.Before(cutoff) {
+			c.Messages[i].Trace = nil
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	updated, err := yaml.Marshal(&c)
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, updated, 0o644); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, path)
 }

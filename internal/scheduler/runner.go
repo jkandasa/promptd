@@ -173,7 +173,7 @@ func (r *Runner) Run(ctx context.Context, cfg RunConfig) (*RunResult, error) {
 		for _, tc := range choice.Message.ToolCalls {
 			toolCalls++
 			toolStart := time.Now()
-			result, toolErr := r.executeTool(ctx, tc)
+			result, toolErr := r.executeTool(ctx, tc, openaiTools)
 			toolDurationMs := time.Since(toolStart).Milliseconds()
 			round.ToolResults = append(round.ToolResults, storage.ToolResult{
 				Name:       tc.Function.Name,
@@ -222,7 +222,10 @@ func (r *Runner) filterTools(allowed []string) []llm.Tool {
 	return filtered
 }
 
-func (r *Runner) executeTool(ctx context.Context, tc llm.ToolCall) (string, error) {
+func (r *Runner) executeTool(ctx context.Context, tc llm.ToolCall, offered []llm.Tool) (string, error) {
+	if !toolOffered(offered, tc.Function.Name) {
+		return fmt.Sprintf("tool %q is not allowed", tc.Function.Name), nil
+	}
 	tool, ok := r.registry.Get(tc.Function.Name)
 	if !ok {
 		return fmt.Sprintf("tool %q not found", tc.Function.Name), nil
@@ -236,6 +239,15 @@ func (r *Runner) executeTool(ctx context.Context, tc llm.ToolCall) (string, erro
 		return fmt.Sprintf("error: %v", err), err
 	}
 	return result, nil
+}
+
+func toolOffered(offered []llm.Tool, name string) bool {
+	for _, tool := range offered {
+		if tool.Function != nil && tool.Function.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func runnerTraceUsage(u llm.Usage) *storage.TokenUsage {

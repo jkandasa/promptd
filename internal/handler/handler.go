@@ -2179,6 +2179,10 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 	if req.SessionID == "" {
 		req.SessionID = "default"
 	}
+	if !storage.ValidPathID(req.SessionID) {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid session id"})
+		return
+	}
 
 	start := time.Now()
 	scope := requestScope(r)
@@ -2274,6 +2278,10 @@ func (h *Handler) Reset(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.SessionID == "" {
 		req.SessionID = "default"
+	}
+	if !storage.ValidPathID(req.SessionID) {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid session id"})
+		return
 	}
 	h.store.Get(requestScope(r), req.SessionID).Reset()
 	h.log.Info("session reset", zap.String("session_id", req.SessionID))

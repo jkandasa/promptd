@@ -169,7 +169,7 @@ func (h *ScheduleHandler) ListExecutions(w http.ResponseWriter, r *http.Request)
 	id := r.PathValue("id")
 	execs, err := h.sched.Store().ListExecutions(requestScope(r), id)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "failed to list executions"})
+		h.writeScheduleStoreError(w, err, "failed to list executions")
 		return
 	}
 	if execs == nil {
